@@ -67,14 +67,10 @@ public sealed partial class SettingsPanel : UserControl
         StripePreview.Background = palette.Paper;
         StripeBand.Background = palette.Stripe;
         BuildChoices();
-        SearchHeightSlider.Minimum = SearchHeightInput.Minimum = Appearance.MinSearchHeight;
-        SearchHeightSlider.Maximum = SearchHeightInput.Maximum = Appearance.MaxSearchHeight;
-        SearchHeightSlider.ValueChanged += (_, args) => SetSearchHeight(args.NewValue);
-        SearchHeightInput.ValueChanged += (_, args) => SetSearchHeight(args.NewValue);
-        SearchHeightInput.LostFocus += (_, _) =>
-        {
-            if (double.IsNaN(SearchHeightInput.Value)) SearchHeightInput.Value = Draft.SearchHeight;
-        };
+        ConfigureHeight(SearchHeightSlider, SearchHeightInput, Appearance.MinSearchHeight, Appearance.MaxSearchHeight,
+            () => Draft.SearchHeight, px => Draft with { SearchHeight = px });
+        ConfigureHeight(CategoryHeightSlider, CategoryHeightInput, Appearance.MinCategoryHeight, Appearance.MaxCategoryHeight,
+            () => Draft.CategoryHeight, px => Draft with { CategoryHeight = px });
         IconPicker.ItemsSource = Appearance.Icons.Select(x => x.Name).ToArray();
         IconPicker.SelectionChanged += (_,_) =>
         {
@@ -185,12 +181,23 @@ public sealed partial class SettingsPanel : UserControl
         return button;
     }
 
-    void SetSearchHeight(double height)
+    void ConfigureHeight(Slider slider, NumberBox input, int min, int max, Func<int> current, Func<int, Appearance> change)
     {
-        if (_refreshing || !double.IsFinite(height)) return;
-        int pixels = Math.Clamp((int)Math.Round(height), Appearance.MinSearchHeight, Appearance.MaxSearchHeight);
-        if (pixels == Draft.SearchHeight) SearchHeightInput.Value = pixels;
-        else Change(Draft with { SearchHeight = pixels });
+        slider.Minimum = input.Minimum = min;
+        slider.Maximum = input.Maximum = max;
+        void SetHeight(double height)
+        {
+            if (_refreshing || !double.IsFinite(height)) return;
+            int pixels = (int)Math.Round(Math.Clamp(height, min, max));
+            if (pixels != current()) Change(change(pixels));
+            else if (input.Value != pixels) input.Value = pixels;
+        }
+        slider.ValueChanged += (_, args) => SetHeight(args.NewValue);
+        input.ValueChanged += (_, args) => SetHeight(args.NewValue);
+        input.LostFocus += (_, _) =>
+        {
+            if (double.IsNaN(input.Value)) input.Value = current();
+        };
     }
 
     Grid ThemePreview(ThemeScheme scheme, bool dark, int contrast)
@@ -293,7 +300,8 @@ public sealed partial class SettingsPanel : UserControl
         try
         {
             SearchHeightSlider.Value = SearchHeightInput.Value = value.SearchHeight;
-            if (preview && (previous with { SearchHeight = value.SearchHeight }) == value) return;
+            CategoryHeightSlider.Value = CategoryHeightInput.Value = value.CategoryHeight;
+            if (preview && previous.SameExceptBarHeights(value)) return;
             IconPicker.SelectedIndex = Array.FindIndex(Appearance.Icons, t => t.Id == value.IconStyle);
             Highlight.IsChecked = value.Highlight;
             CategoryIcons.IsChecked = value.CategoryIcons;

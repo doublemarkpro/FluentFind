@@ -112,6 +112,7 @@ internal sealed class Preferences
     public string? Accent { get; set; }
     public string? CustomColor { get; set; }
     public int SearchHeight { get; set; } = Appearance.DefaultSearchHeight;
+    public int CategoryHeight { get; set; } = Appearance.DefaultCategoryHeight;
     public bool Highlight { get; set; } = true;
     public bool Stripe { get; set; }
     public int? RowContrast { get; set; }

@@ -485,17 +485,21 @@ public sealed partial class MainWindow : Window
     {
         foreach (var (kind,label,glyph) in Kinds)
         {
-            var panel = new Grid { Height = 35 };
+            // The click target fills the bar. Keep the selection line near
+            // the label on tall bars and inside the button on compact ones.
+            var panel = new Grid { MaxHeight = 34 };
             panel.Children.Add(new StackPanel {
                 Orientation=Orientation.Horizontal, Spacing=6, VerticalAlignment=VerticalAlignment.Center,
                 Children = {
                     new FontIcon { Glyph=glyph, FontSize=14, VerticalAlignment=VerticalAlignment.Center },
-                    new TextBlock { Text=label, FontSize=13, VerticalAlignment=VerticalAlignment.Center }
+                    new TextBlock { Text=label, FontSize=13, VerticalAlignment=VerticalAlignment.Center,
+                        Style=(Style)Root.Resources["ToolbarLabel"] }
                 }
             });
             panel.Children.Add(new Border { Height=2, Width=20, CornerRadius=new(1),
                 VerticalAlignment=VerticalAlignment.Bottom, HorizontalAlignment=HorizontalAlignment.Center });
             var button = new Button { Content=panel, Tag=kind, CornerRadius=new(5),
+                MinHeight=0, VerticalAlignment=VerticalAlignment.Stretch, VerticalContentAlignment=VerticalAlignment.Stretch,
                 Style=(Style)Application.Current.Resources["SubtleButtonStyle"], Padding=new(11,0,11,0) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
             ToolTipService.SetToolTip(button, label);

@@ -1,4 +1,4 @@
-# FluentFind 0.8.1
+# FluentFind 0.8.2
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
@@ -45,12 +45,12 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 点击右上角齿轮或按 Ctrl+, 打开“个性化”。主窗口随选择即时预览，点“取消”回到打开设置前的外观。“恢复默认”只重置外观选项。单独保存外观不会重新扫描磁盘。
 
-![个性化设置中的主题、交替行对比度和搜索栏高度](docs/images/personalization.jpg)
+![个性化设置中的搜索栏高度和分类栏高度可以独立调整](docs/images/personalization.jpg)
 
 - **主题配色**统一控制窗口、搜索框、表头、列表和强调色。可选 8 套预设，或选“系统色”跟随 Windows 强调色。外观模式可跟随系统，也可固定为浅色或深色。
 - **自定义**可从色谱中选色，或输入六位十六进制色值，例如 `#5619A5`。点主题配色右侧的铅笔可从当前颜色开始调整。预览满意后点击“应用配色”，再保存设置。切换到其他主题后仍会记住上次的自定义色。
 - FluentFind 根据色值生成浅色和深色两套背景及交替行颜色。对比度不足时会调整显示用的强调色亮度，输入的色值保持不变。交替行对比度可以再选关闭、轻柔、适中或明显。
-- **搜索栏高度**默认 45 px，拖动滑块或输入 32 至 72 之间的整数即可调整。即使在 [32 px 紧凑高度](docs/images/compact-search.jpg) 下，大小写、路径、正则和拼音开关也会居中显示。列表行距独立设置。
+- **搜索栏高度**可调 32–72 px，默认 45 px。**分类栏高度**可调 28–60 px，默认保留原来的 47 px。两项都能拖动滑块或直接输入整数，互不影响。想多看几行结果，可以试试 [32 px 搜索栏搭配 30 px 分类栏](docs/images/compact-search.jpg)。
 
 | 主题 | 默认强调色 | 交替行对比度 | 主题 | 默认强调色 | 交替行对比度 |
 | --- | --- | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ pwsh -NoProfile -File scripts/verify_runtime_download.ps1 -Live
 dotnet run --project tests/Updates -- artifacts --live
 ```
 
-发布后可用 PowerShell 7.7 或更高版本运行 `pwsh -NoProfile -File scripts\verify_themes.ps1`，验证旧版偏好迁移、搜索栏高度、主题切换、配置读写和预设配色。运行 `pwsh -NoProfile -File scripts\verify_custom_colors.ps1` 检查自定义色在浅色与深色模式下的普通行、交替行、悬停、选中和关键词对比度。测试只使用内存中的样例偏好。
+发布后可用 PowerShell 7.7 或更高版本运行 `pwsh -NoProfile -File scripts\verify_themes.ps1`，验证旧版偏好迁移、搜索栏与分类栏高度、主题切换、配置读写和预设配色。运行 `pwsh -NoProfile -File scripts\verify_custom_colors.ps1` 检查自定义色在浅色与深色模式下的普通行、交替行、悬停、选中和关键词对比度。测试只使用内存中的样例偏好。
 
 运行 `pwsh -NoProfile -File scripts\verify_shortcuts.ps1` 检查快捷键配置迁移、匹配和冲突处理。运行 `pwsh -NoProfile -File scripts\verify_hotkey.ps1` 用两个仅消息窗口检查 Windows 热键占用、切换失败回滚及释放。两个脚本均不读写用户设置。
 

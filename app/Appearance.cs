@@ -13,9 +13,11 @@ namespace FluentFind;
 internal sealed record Appearance(string Theme = "Default",
     string IconStyle = "System", string Density = "Standard", bool Highlight = true,
     int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic",
-    string CustomColor = "#0067B9", int SearchHeight = Appearance.DefaultSearchHeight)
+    string CustomColor = "#0067B9", int SearchHeight = Appearance.DefaultSearchHeight,
+    int CategoryHeight = Appearance.DefaultCategoryHeight)
 {
     public const int MinSearchHeight = 32, DefaultSearchHeight = 45, MaxSearchHeight = 72;
+    public const int MinCategoryHeight = 28, DefaultCategoryHeight = 47, MaxCategoryHeight = 60;
     public static readonly (string Id, string Name)[] Themes =
         [("Default", "跟随系统"), ("Light", "浅色"), ("Dark", "深色")];
     public static readonly (string Id, string Name)[] Densities =
@@ -26,6 +28,8 @@ internal sealed record Appearance(string Theme = "Default",
     public bool Stripe => RowContrast > 0;
     public int RowHeight => Density switch { "Compact" => 26, "Roomy" => 40, _ => 32 };
     public int IconSize => Density switch { "Compact" => 16, "Roomy" => 22, _ => 18 };
+    public bool SameExceptBarHeights(Appearance other) =>
+        (this with { SearchHeight = other.SearchHeight, CategoryHeight = other.CategoryHeight }) == other;
 
     // A single selection drives the window, input, list and accent. Keep the
     // last custom seed even when another preset is currently selected.
@@ -71,7 +75,9 @@ internal sealed record Appearance(string Theme = "Default",
             Icons.Any(t => t.Id == p.IconStyle) ? p.IconStyle : "System",
             Densities.Any(t => t.Id == p.Density) ? p.Density! : p.Compact ? "Compact" : "Standard",
             p.Highlight, contrast is >= 0 and <= 3 ? contrast : defaultContrast, p.CategoryIcons, scheme,
-            color ?? "#0067B9", p.SearchHeight is >= MinSearchHeight and <= MaxSearchHeight ? p.SearchHeight : DefaultSearchHeight);
+            color ?? "#0067B9",
+            p.SearchHeight is >= MinSearchHeight and <= MaxSearchHeight ? p.SearchHeight : DefaultSearchHeight,
+            p.CategoryHeight is >= MinCategoryHeight and <= MaxCategoryHeight ? p.CategoryHeight : DefaultCategoryHeight);
     }
 
     public void Store(Preferences p)
@@ -80,6 +86,7 @@ internal sealed record Appearance(string Theme = "Default",
         p.Accent = Accent;
         p.CustomColor = CustomColor;
         p.SearchHeight = SearchHeight;
+        p.CategoryHeight = CategoryHeight;
         p.Density = Density;
         p.Compact = Density == "Compact";
         p.IconStyle = IconStyle;
@@ -228,9 +235,10 @@ public sealed partial class MainWindow
         _appearance = style;
         SearchFrame.Height = style.SearchHeight;
         Search.Padding = new Thickness(0, (style.SearchHeight - 24) / 2, 6, 0);
+        CategoryBar.Height = style.CategoryHeight;
         // Changing height triggers ViewportChanged. No need to rebuild
         // swatches or re-bind file icons on every tick of the slider.
-        if (_started && (before with { SearchHeight = style.SearchHeight }) == style) return;
+        if (_started && before.SameExceptBarHeights(style)) return;
         Root.RequestedTheme = style.Theme switch {
             "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default
         };
