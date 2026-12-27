@@ -9,6 +9,7 @@ namespace FluentFind;
 public sealed partial class SettingsPanel
 {
     internal ShortcutMap KeysDraft { get; private set; } = null!;
+    internal bool? TrayChoice { get; private set; }
     readonly Dictionary<ShortcutAction, (Button Edit, Button Reset)> _keyRows = [];
     SearchShortcut _registration = null!;
     ShortcutCommand? _editing;
@@ -20,8 +21,8 @@ public sealed partial class SettingsPanel
         KeysDraft = ShortcutMap.Load(prefs);
         _registration = registration;
         _temporary = prefs.Temporary;
-        Shortcut.IsEnabled = !_temporary;
-        WakeNote.Text = _temporary ? "临时窗口不会注册全局快捷键。" : "开启后，FluentFind 运行期间可从其他应用唤起搜索。";
+        TrayChoice = prefs.CloseToTray;
+        Shortcut.IsEnabled = CloseToTray.IsEnabled = !_temporary;
         MainKey.ItemsSource = KeyChord.Keys.Values.ToArray();
         MainKey.SelectionChanged += (_, _) => ManualKeyChanged(MainKey, null);
         Recorder.GotFocus += (_, _) => { _modifierOnly = false; RecordHint.Text = "请按下新的快捷键"; };
@@ -62,6 +63,7 @@ public sealed partial class SettingsPanel
     void RefreshKeys()
     {
         Shortcut.IsChecked = KeysDraft.Enabled && !_temporary;
+        UpdateTrayHint();
         foreach (var command in ShortcutMap.Commands)
         {
             var (edit, reset) = _keyRows[command.Action];
@@ -95,7 +97,24 @@ public sealed partial class SettingsPanel
     void ToggleWake(object sender, RoutedEventArgs e)
     {
         KeysDraft.Enabled = Shortcut.IsChecked == true;
+        UpdateTrayHint();
         CheckWake();
+    }
+
+    void ToggleTray(object sender, RoutedEventArgs e)
+    {
+        TrayChoice = CloseToTray.IsChecked == true;
+        UpdateTrayHint();
+    }
+
+    void UpdateTrayHint()
+    {
+        bool keep = !_temporary && (TrayChoice ?? KeysDraft.Enabled);
+        CloseToTray.IsChecked = keep;
+        WakeNote.Text = _temporary ? "临时窗口不注册全局快捷键，也不会常驻托盘。" :
+            !keep ? "关闭窗口将退出程序，并释放全局快捷键。" :
+            KeysDraft.Enabled ? $"关闭后按 {KeysDraft.Global} 唤起搜索。右键托盘图标可退出。" :
+            "关闭后点击托盘图标恢复搜索。右键托盘图标可退出。";
     }
 
     void CheckWake()

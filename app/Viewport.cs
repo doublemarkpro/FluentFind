@@ -101,7 +101,7 @@ public sealed partial class MainWindow
     }
     void Paint()
     {
-        if (_closed) return;
+        if (_closed || _inTray) return;
         _changingScroll = true;
         _top = Math.Clamp(_top,0,Math.Max(0,_total-_visible));
         Scroller.Maximum = Math.Max(0,_total-_visible);
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
     }
     void FetchViewport()
     {
-        if (_busy || _debounce.IsEnabled || _total == 0 || _visible==0) return;
+        if (_inTray || _busy || _debounce.IsEnabled || _total == 0 || _visible==0) return;
         int end = Math.Min(_top+_visible-1,_total-1);
         for (int start=_top/PageSize*PageSize; start<=end; start+=PageSize)
         {

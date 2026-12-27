@@ -131,9 +131,14 @@
                         <TextBlock Text="全局快捷键" Style="{StaticResource Caption}"/>
                         <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                            <Grid x:Name="WakeRow" Padding="12,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                <CheckBox x:Name="Shortcut" MinWidth="0" Content="唤起搜索" Click="ToggleWake"/>
-                            </Grid>
+                            <StackPanel>
+                                <Grid x:Name="WakeRow" Padding="12,5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <CheckBox x:Name="Shortcut" MinWidth="0" Content="唤起搜索" Click="ToggleWake"/>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                                <CheckBox x:Name="CloseToTray" MinWidth="0" Content="关闭窗口后常驻系统托盘"
+                                          Margin="12,3" Click="ToggleTray" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
                         </Border>
                         <TextBlock x:Name="WakeNote" FontSize="12" TextWrapping="Wrap" Margin="0,-4,0,5"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

@@ -20,6 +20,10 @@ public sealed partial class MainWindow : Window
     const int PageSize = 160;
     readonly Preferences _prefs = Preferences.Load();
     readonly SearchShortcut _shortcut;
+    readonly TrayIcon _tray;
+    ContentDialog? _settingsDialog;
+    bool _inTray, _exiting, _pendingInput;
+    int? _backgroundCount;
     ShortcutMap _keys;
     readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(28) };
     readonly DispatcherTimer _scrollDelay = new() { Interval = TimeSpan.FromMilliseconds(25) };
@@ -46,6 +50,7 @@ public sealed partial class MainWindow : Window
         ("audio","音频","\uE8D6"), ("archive","压缩包","\uF012"), ("code","代码","\uE943")
     ];
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint hwnd);
 
     public MainWindow()
     {
@@ -59,6 +64,14 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         var icon = Path.Join(AppContext.BaseDirectory, "Assets","FluentFind.ico");
+        // Leave the native notification callback before showing XAML or closing
+        // the window, which can otherwise destroy the active subclass chain.
+        _tray = new TrayIcon(WindowNative.GetWindowHandle(this), icon,
+            () => DispatcherQueue.TryEnqueue(ShowSearch),
+            () => DispatcherQueue.TryEnqueue(() => { if (!_closed) { ShowSearch(); OpenSettings(false); } }),
+            () => DispatcherQueue.TryEnqueue(ExitFromTray),
+            () => DispatcherQueue.TryEnqueue(TrayUnavailable));
+        AppWindow.Closing += WindowClosing;
         if (File.Exists(icon))
         {
             AppWindow.SetIcon(icon);
@@ -122,23 +135,65 @@ public sealed partial class MainWindow : Window
                 _shortcutNotice = warning + " 可在设置的“快捷键”页更改或重试。";
                 Notify(_shortcutNotice);
             }
+            UpdateTray();
             _resync.Start();
         };
         Closed += (_,_) =>
         {
             _closed = true;
+            AppWindow.Closing -= WindowClosing;
             _colors.SystemColors.ColorValuesChanged -= SystemColorsChanged;
             _debounce.Stop(); _scrollDelay.Stop(); _resync.Stop();
+            _tray.Dispose();
             _shortcut.Dispose();
             _engine?.Dispose();
             _prefs.Save();
         };
     }
+    void UpdateTray()
+    {
+        if (!_prefs.TrayEnabled) _tray.Dispose();
+        else if (!_tray.Ensure(_shortcut.Active?.ToString())) TrayUnavailable();
+    }
+
+    void TrayUnavailable()
+    {
+        if (_closed || _exiting || !_prefs.TrayEnabled) return;
+        if (_inTray) ShowSearch();
+        Notify("无法显示系统托盘图标。若托盘仍不可用，关闭窗口将退出程序。");
+    }
+
+    void ExitFromTray()
+    {
+        if (_closed || _exiting) return;
+        _exiting = true;
+        _settingsDialog?.Hide();
+        Close();
+    }
+
+    void WindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_closed || _exiting || _tray.EndingSession || !_started || !_prefs.TrayEnabled) return;
+        // Never hide the last window if the shell has no way to bring it back.
+        if (!_tray.Ensure(_shortcut.Active?.ToString())) return;
+        args.Cancel = true;
+        if (_inTray) return;
+        _inTray = true;
+        _settingsDialog?.Hide();
+        _pendingInput = _debounce.IsEnabled;
+        _debounce.Stop();
+        _scrollDelay.Stop();
+        _resync.Stop();
+        Busy.IsActive = false;
+        sender.Hide();
+    }
+
     SettingsPanel? _settingsPanel;
     void ShortcutPressed()
     {
         if (_closed) return;
-        if (_settingsPanel is { } panel && _shortcut.Active is { } active && panel.RecordActive(active)) return;
+        if (!_inTray && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+            && _settingsPanel is { } panel && _shortcut.Active is { } active && panel.RecordActive(active)) return;
         ShowSearch();
     }
     void UpdateShortcutHints()
@@ -154,10 +209,27 @@ public sealed partial class MainWindow : Window
     }
     internal void ShowSearch()
     {
-        if (_closed) return;
+        if (_closed || _exiting) return;
+        if (_inTray)
+        {
+            _inTray = false;
+            AppWindow.Show();
+            if (_backgroundCount is int count)
+            {
+                IndexState.Text = $"{_mode}   ·   已索引 {count:N0} 项";
+                _backgroundCount = null;
+            }
+            if (_pendingInput) Query(false);
+            else if (_dirty && !_busy) Query(true);
+            _pendingInput = false;
+            Paint();
+            FetchViewport();
+            _resync.Start();
+        }
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         Activate();
+        SetForegroundWindow(WindowNative.GetWindowHandle(this));
         if (_dialog) return;
         Search.Focus(FocusState.Programmatic);
         Search.SelectAll();
@@ -222,6 +294,15 @@ public sealed partial class MainWindow : Window
         }
         if (r.Type == "status")
         {
+            // Continue consuming engine notifications while hidden. Coalesce
+            // incremental updates, retaining scan transitions and diagnostics.
+            if (_inTray && !_scan && r.State == "ready" && r.Mode == null)
+            {
+                _backgroundCount = r.Count;
+                _dirty = true;
+                return;
+            }
+            _backgroundCount = null;
             bool wasScanning = _scan;
             _scan = r.State != "ready";
             var color = _scan ? Color.FromArgb(255,49,136,224) : Color.FromArgb(255,31,172,107);
@@ -266,13 +347,14 @@ public sealed partial class MainWindow : Window
             }
             if (r.State == "loading" || (_ntfs && _scan)) return;
             _dirty = true;
-            if (!_busy && !_debounce.IsEnabled && (wasScanning && !_scan || _total == 0 && Environment.TickCount64-_lastQuery > 1400))
+            if (!_inTray && !_busy && !_debounce.IsEnabled && (wasScanning && !_scan || _total == 0 && Environment.TickCount64-_lastQuery > 1400))
                 Query(true);
             return;
         }
         if (r.Id != 0 && r.Id != _id) return;
         if (r.Type == "error")
         {
+            if (r.Id == 0) { _backgroundCount = null; _pendingInput = false; }
             _busy = _dirty = false;
             _total = 0; _selected = -1; _pages.Clear(); _fetching.Clear();
             _error = r.Message ?? "索引进程未响应";
@@ -319,6 +401,7 @@ public sealed partial class MainWindow : Window
     void Query(bool preserve, bool manual = false)
     {
         if (!_started || _closed) return;
+        if (_inTray) { _dirty = true; _pendingInput |= !preserve; return; }
         _debounce.Stop();
         _lastQuery = Environment.TickCount64;
         _dirty = false;
@@ -344,6 +427,7 @@ public sealed partial class MainWindow : Window
     void InputChanged(object sender, TextChangedEventArgs e)
     {
         if (!_started) return;
+        if (_inTray) { _pendingInput = true; return; }
         _debounce.Stop();
         _debounce.Start();
     }

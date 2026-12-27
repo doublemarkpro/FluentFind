@@ -70,6 +70,22 @@ Assert-ShortcutRoundTrip ($mapType::Load((ConvertFrom-ShortcutFixture '{}'))) $d
 $map = $mapType::Load((ConvertFrom-ShortcutFixture '{"Shortcut":true}'))
 Assert-ShortcutRoundTrip $map $defaults $true
 
+# Existing hotkey preferences opt in by default. An explicit tray choice
+# survives shortcut edits, and --root windows never create a tray icon.
+foreach ($enabled in $false, $true) {
+    $p = ConvertFrom-ShortcutFixture (@{ Shortcut = $enabled } | ConvertTo-Json)
+    if ($p.TrayEnabled -ne $enabled) { throw "Unexpected tray default for Shortcut=$enabled" }
+    foreach ($keep in $false, $true) {
+        $p.CloseToTray = $keep
+        ($mapType::Load($p)).Store($p)
+        $saved = [JsonSerializer]::Serialize($p, $preferences, $options)
+        $loaded = ConvertFrom-ShortcutFixture $saved
+        if ($loaded.TrayEnabled -ne $keep -or $loaded.Shortcut -ne $enabled) { throw "Tray choice lost" }
+        $loaded.Temporary = $true
+        if ($loaded.TrayEnabled) { throw "Temporary window enabled tray" }
+    }
+}
+
 # Unsupported, reserved, modifier-only, editing and navigation chords.
 $invalid = @(
     New-ShortcutChord 0 65

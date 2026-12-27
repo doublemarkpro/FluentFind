@@ -78,6 +78,7 @@ public sealed partial class MainWindow
             Root.SizeChanged += ResizePanel;
             PaletteChanged += SyncTheme;
             _settingsPanel = panel;
+            _settingsDialog = dialog;
             ContentDialogResult result;
             try { result = await dialog.ShowAsync(); }
             finally
@@ -85,6 +86,7 @@ public sealed partial class MainWindow
                 PaletteChanged -= SyncTheme;
                 Root.SizeChanged -= ResizePanel;
                 _settingsPanel = null;
+                _settingsDialog = null;
                 panel.CancelIconRequests();
             }
             if (result == ContentDialogResult.None || _closed) return;
@@ -100,6 +102,7 @@ public sealed partial class MainWindow
             panel.Draft.Store(_prefs);
             _keys = panel.KeysDraft;
             _keys.Store(_prefs);
+            _prefs.CloseToTray = panel.TrayChoice;
             UpdateShortcutHints();
             if (_shortcutNotice != null && _keys.Global == _shortcut.Active)
             {
@@ -108,6 +111,7 @@ public sealed partial class MainWindow
             }
             committed = true;
             if (changed || rebuild) BeginScan(rebuild);
+            UpdateTray();
             SavePreferences();
         }
         catch (Exception ex) { App.Log(ex); Notify("无法应用设置　" + ex.Message); }
@@ -117,7 +121,7 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 if (!committed && _appearance != original) ApplyAppearance(original);
-                Search.Focus(FocusState.Programmatic);
+                if (!_inTray) Search.Focus(FocusState.Programmatic);
             }
         }
     }

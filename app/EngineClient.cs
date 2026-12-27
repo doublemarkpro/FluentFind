@@ -117,6 +117,9 @@ internal sealed class Preferences
     public bool CategoryIcons { get; set; } = true;
     public bool Ntfs { get; set; }
     public bool Shortcut { get; set; }
+    // Migrate existing hotkey users without changing exit behavior for others.
+    public bool? CloseToTray { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool TrayEnabled => !Temporary && (CloseToTray ?? Shortcut);
     public JsonElement? Shortcuts { get; set; }
     public string Theme { get; set; } = "Default";
     public double Ratio { get; set; } = 0.43;
