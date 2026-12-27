@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <Version>0.3.1</Version>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Assets\FluentFind.ico')">Assets\FluentFind.ico</ApplicationIcon>
+    <EngineDir>$(MSBuildProjectDirectory)\..\engine</EngineDir>
+    <CargoExe Condition="Exists('$(USERPROFILE)\.cargo\bin\cargo.exe')">$(USERPROFILE)\.cargo\bin\cargo.exe</CargoExe>
+    <CargoExe Condition="'$(CargoExe)' == ''">cargo</CargoExe>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\Logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\engine\PINYIN-NOTICE.txt" Link="PINYIN-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\FluentFind.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Assets\FluentFind.ico')" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
+  </ItemGroup>
+  <Target Name="BuildEngine" BeforeTargets="PrepareForBuild" Condition="'$(SkipEngine)' != 'true' AND '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="&quot;$(CargoExe)&quot; build --locked --release" WorkingDirectory="$(EngineDir)" />
+  </Target>
+  <ItemGroup Condition="'$(SkipEngine)' != 'true'">
+    <Content Include="$(EngineDir)\target\release\fluentfind-ntfs.exe" Link="fluentfind-ntfs.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(EngineDir)\target\release\fluentfind-engine.exe" Link="fluentfind-engine.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PublishXaml" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <CompiledXaml Include="$(TargetDir)**\*.xbf" Exclude="$(TargetDir)publish\**" />
+      <ResolvedFileToPublish Include="@(CompiledXaml)" RelativePath="%(CompiledXaml.RecursiveDir)%(CompiledXaml.Filename)%(CompiledXaml.Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(TargetDir)$(AssemblyName).pri" RelativePath="$(AssemblyName).pri" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

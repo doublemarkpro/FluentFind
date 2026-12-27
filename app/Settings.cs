@@ -1,0 +1,113 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+namespace FluentFind;
+
+public sealed partial class MainWindow
+{
+    void SavePreferences()
+    {
+        if (!_prefs.Save()) Notify("设置已应用，但无法写入配置文件。重新打开后可能会恢复原设置。");
+    }
+
+    static string[] Drives() => DriveInfo.GetDrives().Where(d => d.DriveType==DriveType.Fixed && d.IsReady)
+        .Select(d => d.RootDirectory.FullName).ToArray();
+    void ScopeClicked(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        void Add(string root)
+        {
+            string label = root.Length == 0 ? "全部位置" : root;
+            var item = new ToggleMenuFlyoutItem { Text=label, IsChecked=root==_scope };
+            item.Click += (_,_) => { _scope=root; ScopeText.Text=label; Query(false); Search.Focus(FocusState.Programmatic); };
+            menu.Items.Add(item);
+        }
+        Add("");
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (string drive in _prefs.Roots.Length==0 ? Drives() : _prefs.Roots) Add(drive);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var settings = new MenuFlyoutItem { Text="管理索引位置…" };
+        settings.Click += (_,_) => OpenSettings(true);
+        menu.Items.Add(settings);
+        menu.ShowAt(ScopeButton);
+    }
+    void SettingsClicked(object sender, RoutedEventArgs e) => OpenSettings(false);
+
+    async void OpenSettings(bool index)
+    {
+        if (_dialog) return;
+        _dialog = true;
+        var original = _appearance;
+        bool committed = false;
+        try
+        {
+            var panel = new SettingsPanel();
+            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
+                Title = "设置", Content = panel, PrimaryButtonText = "保存", CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Primary };
+            if (!_colors.HighContrast)
+            {
+                foreach (string key in new[] { "AccentButtonBackground", "CheckBoxCheckBackgroundFillChecked",
+                    "AccentFillColorDefaultBrush", "CheckBoxCheckBackgroundFillCheckedPointerOver", "AccentButtonBackgroundPointerOver",
+                    "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver" })
+                    dialog.Resources[key] = _colors.Accent;
+            }
+            async Task<string?> Pick()
+            {
+                var picker = new Windows.Storage.Pickers.FolderPicker();
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                picker.FileTypeFilter.Add("*");
+                return (await picker.PickSingleFolderAsync())?.Path;
+            }
+            void SyncTheme()
+            {
+                dialog.RequestedTheme = Root.ActualTheme;
+                panel.RefreshPalette();
+            }
+            double PanelHeight() => Math.Clamp(Root.ActualHeight - 198, 140, 424);
+            void ResizePanel(object sender, SizeChangedEventArgs args) => panel.Height = PanelHeight();
+            panel.Height = PanelHeight();
+            panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index);
+            dialog.PrimaryButtonClick += (_,args) => args.Cancel = panel.IndexEdited && !panel.ValidIndex();
+            dialog.SecondaryButtonClick += (_,args) => args.Cancel = !panel.ValidIndex();
+            Root.SizeChanged += ResizePanel;
+            PaletteChanged += SyncTheme;
+            ContentDialogResult result;
+            try { result = await dialog.ShowAsync(); }
+            finally
+            {
+                PaletteChanged -= SyncTheme;
+                Root.SizeChanged -= ResizePanel;
+                panel.CancelIconRequests();
+            }
+            if (result == ContentDialogResult.None || _closed) return;
+            bool rebuild = result == ContentDialogResult.Secondary;
+            bool changed = false;
+            if (panel.IndexEdited || rebuild)
+            {
+                var roots = panel.SelectedRoots();
+                changed = !_prefs.Roots.SequenceEqual(roots, StringComparer.OrdinalIgnoreCase) || _prefs.Ntfs != panel.EnableFast;
+                _prefs.Roots = roots;
+                _prefs.Ntfs = panel.EnableFast;
+            }
+            panel.Draft.Store(_prefs);
+            committed = true;
+            if (changed || rebuild) BeginScan(rebuild);
+            if (!_prefs.Temporary && _prefs.Shortcut != panel.EnableShortcut)
+            {
+                _prefs.Shortcut = panel.EnableShortcut;
+                ConfigureShortcut();
+            }
+            SavePreferences();
+        }
+        catch (Exception ex) { App.Log(ex); Notify("无法应用设置　" + ex.Message); }
+        finally
+        {
+            _dialog = false;
+            if (!_closed)
+            {
+                if (!committed && _appearance != original) ApplyAppearance(original);
+                Search.Focus(FocusState.Programmatic);
+            }
+        }
+    }
+}

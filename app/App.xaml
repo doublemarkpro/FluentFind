@@ -1,0 +1,21 @@
+<Application x:Class="FluentFind.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+ <Application.Resources>
+   <ResourceDictionary>
+     <ResourceDictionary.ThemeDictionaries>
+       <ResourceDictionary x:Key="Light">
+         <SolidColorBrush x:Key="FFAccent" Color="#006BC1"/>
+       </ResourceDictionary>
+       <ResourceDictionary x:Key="Default">
+         <SolidColorBrush x:Key="FFAccent" Color="#87CEFF"/>
+       </ResourceDictionary>
+       <ResourceDictionary x:Key="HighContrast">
+         <SolidColorBrush x:Key="FFAccent" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+       </ResourceDictionary>
+     </ResourceDictionary.ThemeDictionaries>
+     <ResourceDictionary.MergedDictionaries>
+       <controls:XamlControlsResources />
+     </ResourceDictionary.MergedDictionaries>
+   </ResourceDictionary>
+ </Application.Resources>
+</Application>

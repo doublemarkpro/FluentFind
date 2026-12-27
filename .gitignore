@@ -1,0 +1,14 @@
+**/bin/
+!engine/src/bin/
+__pycache__/
+*.pyc
+**/obj/
+**/target/
+.vs/
+.idea/
+*.user
+*.suo
+artifacts/
+TestResults/
+*.log
+
