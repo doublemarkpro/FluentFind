@@ -23,8 +23,13 @@ public sealed partial class ResultRow : UserControl
     internal void Layout(double nameWidth, double dateWidth, Appearance style, Palette colors)
     {
         int height = style.RowHeight;
-        _colors = colors;
-        Marker.Background = colors.Accent;
+        if (_colors != colors)
+        {
+            _colors = colors;
+            Marker.Background = colors.Accent;
+            Filename.Foreground = colors.Text;
+            DirectoryName.Foreground = Bytes.Foreground = Modified.Foreground = colors.Detail;
+        }
         var scale = XamlRoot?.RasterizationScale ?? 1;
         bool rebind = style.IconStyle != _appearance.IconStyle || height != _appearance.RowHeight || _scale != scale;
         _appearance = style;
@@ -50,7 +55,7 @@ public sealed partial class ResultRow : UserControl
     {
         if (_colors == null) return;
         Marker.Visibility = _selected && _data != null ? Visibility.Visible : Visibility.Collapsed;
-        Surface.Background = _data == null ? _colors.Clear : _selected ? _colors.Selection : _over ? _colors.Hover :
+        Surface.Background = _data == null ? _colors.Clear : _selected ? _colors.RowSelection : _over ? _colors.RowHover :
             _appearance.Stripe && (Index & 1) != 0 ? _colors.Stripe : _colors.Clear;
     }
     internal void Bind(int index, Item? item, bool selected, string highlight)
@@ -76,7 +81,7 @@ public sealed partial class ResultRow : UserControl
             Filename.Inlines.Add(new Run { Text = item.Name[..pos] });
             Filename.Inlines.Add(new Run { Text = item.Name.Substring(pos,highlight.Length),
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = _colors?.Accent });
+                Foreground = _colors?.Match });
             Filename.Inlines.Add(new Run { Text = item.Name[(pos+highlight.Length)..] });
         }
         DirectoryName.Text = item.Dir;

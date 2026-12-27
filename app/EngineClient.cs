@@ -112,6 +112,8 @@ internal sealed class Preferences
     public string Accent { get; set; } = "Blue";
     public bool Highlight { get; set; } = true;
     public bool Stripe { get; set; }
+    public int? RowContrast { get; set; }
+    public string Scheme { get; set; } = "Classic";
     public bool CategoryIcons { get; set; } = true;
     public bool Ntfs { get; set; }
     public bool Shortcut { get; set; }

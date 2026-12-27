@@ -86,6 +86,7 @@
             </Style>
             </ResourceDictionary>
         </Grid.Resources>
+        <Border x:Name="FrameTint" Grid.RowSpan="4" IsHitTestVisible="False"/>
         <Grid x:Name="TitleStrip" ColumnDefinitions="*,Auto,138">
             <Grid x:Name="DragArea" Background="Transparent">
                 <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="17,0,0,0">

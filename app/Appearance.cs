@@ -11,7 +11,7 @@ namespace FluentFind;
 // never persist an unsaved choice or change the disk/shortcut configuration.
 internal sealed record Appearance(string Theme = "Default", string Accent = "Blue",
     string IconStyle = "System", string Density = "Standard", bool Highlight = true,
-    bool Stripe = false, bool CategoryIcons = true)
+    int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic")
 {
     public static readonly (string Id, string Name)[] Themes =
         [("Default", "跟随系统"), ("Light", "浅色"), ("Dark", "深色")];
@@ -19,15 +19,28 @@ internal sealed record Appearance(string Theme = "Default", string Accent = "Blu
         [("Compact", "紧凑"), ("Standard", "标准"), ("Roomy", "宽松")];
     public static readonly (string Id, string Name)[] Icons =
         [("System", "系统图标"), ("Fluent", "彩色标签"), ("None", "不显示")];
+    public static readonly string[] Contrasts = ["关闭", "轻柔", "适中", "明显"];
+    public bool Stripe => RowContrast > 0;
     public int RowHeight => Density switch { "Compact" => 26, "Roomy" => 40, _ => 32 };
     public int IconSize => Density switch { "Compact" => 16, "Roomy" => 22, _ => 18 };
 
-    public static Appearance Load(Preferences p) => new(
-        Themes.Any(t => t.Id == p.Theme) ? p.Theme : "Default",
-        Palette.Choices.Any(t => t.Id == p.Accent) ? p.Accent : "Blue",
-        Icons.Any(t => t.Id == p.IconStyle) ? p.IconStyle : "System",
-        Densities.Any(t => t.Id == p.Density) ? p.Density! : p.Compact ? "Compact" : "Standard",
-        p.Highlight, p.Stripe, p.CategoryIcons);
+    public Appearance WithScheme(string id)
+    {
+        var scheme = ThemeScheme.Find(id);
+        return this with { Scheme = scheme.Id, Accent = scheme.Accent, RowContrast = scheme.RowContrast };
+    }
+
+    public static Appearance Load(Preferences p)
+    {
+        var scheme = ThemeScheme.Find(p.Scheme);
+        int contrast = p.RowContrast ?? (p.Stripe ? 1 : scheme.RowContrast);
+        return new(
+            Themes.Any(t => t.Id == p.Theme) ? p.Theme : "Default",
+            Palette.Choices.Any(t => t.Id == p.Accent) ? p.Accent : scheme.Accent,
+            Icons.Any(t => t.Id == p.IconStyle) ? p.IconStyle : "System",
+            Densities.Any(t => t.Id == p.Density) ? p.Density! : p.Compact ? "Compact" : "Standard",
+            p.Highlight, contrast is >= 0 and <= 3 ? contrast : scheme.RowContrast, p.CategoryIcons, scheme.Id);
+    }
 
     public void Store(Preferences p)
     {
@@ -38,6 +51,8 @@ internal sealed record Appearance(string Theme = "Default", string Accent = "Blu
         p.IconStyle = IconStyle;
         p.Highlight = Highlight;
         p.Stripe = Stripe;
+        p.RowContrast = RowContrast;
+        p.Scheme = Scheme;
         p.CategoryIcons = CategoryIcons;
     }
 }
@@ -46,6 +61,7 @@ internal sealed class Palette
 {
     public static readonly (string Id, string Name, uint Light, uint Dark)[] Choices = [
         ("Blue", "海蓝", 0x0067B9, 0x80C8FF),
+        ("Azure", "天青", 0x006D91, 0x63D6FF),
         ("Teal", "青碧", 0x00776C, 0x58DECA),
         ("Green", "松绿", 0x32733E, 0x8EDB91),
         ("Amber", "琥珀", 0xA64F00, 0xFFB762),
@@ -59,13 +75,46 @@ internal sealed class Palette
     public bool HighContrast => _accessibility.HighContrast;
     public SolidColorBrush Accent { get; } = new();
     public SolidColorBrush Ink { get; } = new();
+    public SolidColorBrush Text { get; } = new();
+    public SolidColorBrush Detail { get; } = new();
+    public SolidColorBrush Match { get; } = new();
     public SolidColorBrush Selection { get; } = new();
     public SolidColorBrush Hover { get; } = new();
+    public SolidColorBrush RowSelection { get; } = new();
+    public SolidColorBrush RowHover { get; } = new();
     public SolidColorBrush Stripe { get; } = new();
+    public SolidColorBrush Paper { get; } = new();
+    public SolidColorBrush Frame { get; } = new();
     public SolidColorBrush Clear { get; } = new(Colors.Transparent);
 
     public static Color Rgb(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
     public static Color Tint(Color c, byte alpha) => Color.FromArgb(alpha, c.R, c.G, c.B);
+    public static Color Mix(Color a, Color b, double fraction)
+    {
+        byte Channel(byte from, byte to) => (byte)Math.Round(from + (to - from) * fraction);
+        return Color.FromArgb(255, Channel(a.R,b.R), Channel(a.G,b.G), Channel(a.B,b.B));
+    }
+    public static Color Alternate(Surfaces surface, int level) =>
+        Mix(Rgb(surface.Paper), Rgb(surface.Alternate), level / 3d);
+
+    // Evaluate contrast when a palette changes, never when scrolling. Keep
+    // the hue of a custom highlight as close as possible to the chosen hue.
+    static double Luminance(Color c)
+    {
+        static double Linear(double s) => s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4);
+        return .2126 * Linear(c.R / 255d) + .7152 * Linear(c.G / 255d) + .0722 * Linear(c.B / 255d);
+    }
+    static Color Legible(Color ink, double background, bool dark)
+    {
+        var endpoint = dark ? Colors.White : Colors.Black;
+        for (int step = 0; step < 20; step++)
+        {
+            var sample = step == 0 ? ink : Mix(ink, endpoint, step * .05);
+            double ratio = (Luminance(sample) + .05) / (background + .05);
+            if (dark ? ratio >= 4.5 : ratio <= 1 / 4.5) return sample;
+        }
+        return endpoint;
+    }
     public Color AccentFor(string id, bool dark)
     {
         if (HighContrast) return SystemColors.UIElementColor(UIElementType.WindowText);
@@ -75,14 +124,51 @@ internal sealed class Palette
         return Rgb(dark ? swatch.Dark : swatch.Light);
     }
 
-    public void Update(string id, bool dark)
+    public readonly record struct RowColors(Color Paper, Color Stripe, Color Hover, Color Selection,
+        Color Text, Color Detail, Color Match);
+
+    public static RowColors ForRows(Surfaces surface, Color accent, int contrast, bool dark)
     {
-        var accent = AccentFor(id,dark);
+        var paper = Rgb(surface.Paper);
+        var stripe = Alternate(surface, contrast);
+        var hover = Mix(paper, accent, .115);
+        var selection = Mix(paper, accent, .22);
+        var worst = Luminance(paper);
+        double WorstOf(Color color) => dark ? Math.Max(worst, Luminance(color)) : Math.Min(worst, Luminance(color));
+        worst = WorstOf(stripe);
+        worst = WorstOf(hover);
+        worst = WorstOf(selection);
+        return new(paper, stripe, hover, selection, Legible(Rgb(surface.Text), worst, dark),
+            Legible(Rgb(surface.Detail), worst, dark), Legible(accent, worst, dark));
+    }
+
+    public void Update(Appearance style, bool dark)
+    {
+        var scheme = ThemeScheme.Find(style.Scheme);
+        var surface = scheme.For(dark);
+        var accent = AccentFor(style.Accent, dark);
         Accent.Color = accent;
-        Ink.Color = HighContrast ? accent : Rgb(dark ? 0xD2D6E0u : 0x444E60u);
+        Ink.Color = HighContrast ? accent : Rgb(surface.Detail);
         Selection.Color = Tint(accent, dark ? (byte)48 : (byte)25);
         Hover.Color = Tint(Ink.Color, dark ? (byte)23 : (byte)15);
-        Stripe.Color = Tint(Ink.Color, dark ? (byte)10 : (byte)7);
+        if (HighContrast)
+        {
+            Frame.Color = Stripe.Color = Colors.Transparent;
+            Paper.Color = SystemColors.UIElementColor(UIElementType.Window);
+            Text.Color = Detail.Color = Match.Color = accent;
+            RowHover.Color = Hover.Color;
+            RowSelection.Color = Selection.Color;
+            return;
+        }
+        Frame.Color = scheme.Id == "Classic" ? Colors.Transparent : Rgb(surface.Frame);
+        var rows = ForRows(surface, accent, style.RowContrast, dark);
+        Paper.Color = rows.Paper;
+        Stripe.Color = rows.Stripe;
+        RowHover.Color = rows.Hover;
+        RowSelection.Color = rows.Selection;
+        Text.Color = rows.Text;
+        Detail.Color = rows.Detail;
+        Match.Color = rows.Match;
     }
 }
 
@@ -109,15 +195,21 @@ public sealed partial class MainWindow
         AppWindow.TitleBar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
         AppWindow.TitleBar.ButtonHoverForegroundColor = dark ? Colors.White : Colors.Black;
         AppWindow.TitleBar.ButtonHoverBackgroundColor = Palette.Tint(dark ? Colors.White : Colors.Black, 24);
-        _colors.Update(_appearance.Accent, dark);
+        _colors.Update(_appearance, dark);
+        FrameTint.Background = _colors.Frame;
         SearchSymbol.Foreground = FocusLine.Background = _colors.Accent;
         StyleCategories();
         // Update shared resources in place so already-realized ToggleButton
         // visual states repaint even when the light/dark mode hasn't changed.
+        var scheme = ThemeScheme.Find(_appearance.Scheme);
         foreach (string key in new[] { "Light", "Default" })
         {
             var resources = (ResourceDictionary)Root.Resources.ThemeDictionaries[key];
             bool night = key == "Default";
+            var surface = scheme.For(night);
+            ((SolidColorBrush)resources["ResultSurface"]).Color = Palette.Rgb(surface.Paper);
+            ((SolidColorBrush)resources["HeaderSurface"]).Color = Palette.Rgb(surface.Header);
+            ((SolidColorBrush)resources["ActiveInput"]).Color = Palette.Rgb(surface.Input);
             var accent = _colors.AccentFor(_appearance.Accent, night);
             foreach (var name in new[] { "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver",
                 "AccentButtonBackground", "CheckBoxCheckBackgroundFillChecked", "AccentFillColorDefaultBrush",

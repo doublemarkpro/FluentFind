@@ -3,15 +3,15 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.Foundation;
-using Windows.UI;
 
 namespace FluentFind;
 
 public sealed partial class SettingsPanel : UserControl
 {
     readonly Dictionary<string, CheckBox> _locations = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, Button> _themes = [], _swatches = [], _density = [];
+    readonly Dictionary<string, Button> _themes = [], _schemes = [], _swatches = [], _density = [];
+    readonly List<Button> _contrasts = [];
+    (bool Dark, bool HighContrast)? _previewMode;
     readonly List<(Border Slot, string Name, bool Folder)> _examples = [];
     Palette _palette = null!;
     ContentDialog _dialog = null!;
@@ -41,6 +41,8 @@ public sealed partial class SettingsPanel : UserControl
         _preview = preview;
         _drives = drives;
         TabLine.Background = palette.Accent;
+        StripePreview.Background = palette.Paper;
+        StripeBand.Background = palette.Stripe;
         BuildChoices();
         IconPicker.ItemsSource = Appearance.Icons.Select(x => x.Name).ToArray();
         IconPicker.SelectionChanged += (_,_) =>
@@ -49,7 +51,6 @@ public sealed partial class SettingsPanel : UserControl
                 Change(Draft with { IconStyle = Appearance.Icons[i].Id });
         };
         Highlight.Click += (_,_) => Change(Draft with { Highlight = Highlight.IsChecked == true });
-        Stripe.Click += (_,_) => Change(Draft with { Stripe = Stripe.IsChecked == true });
         CategoryIcons.Click += (_,_) => Change(Draft with { CategoryIcons = CategoryIcons.IsChecked == true });
         Fast.IsChecked = prefs.Ntfs;
         Shortcut.IsChecked = prefs.Shortcut;
@@ -143,41 +144,48 @@ public sealed partial class SettingsPanel : UserControl
         return b;
     }
 
-    // Small vector previews deliberately use the same accent as the live
-    // search view. The split thumbnail denotes the system-controlled theme.
-    Grid ThemePreview(string id, string label)
+    static Button Segment(string name, object content, double width, Action select)
     {
-        var grid = new Grid { Padding = new(5), RowSpacing = 4 };
-        grid.RowDefinitions.Add(new() { Height = new GridLength(61) });
+        var button = Choice(name, content, select);
+        button.HorizontalContentAlignment = HorizontalAlignment.Center;
+        button.Width = width;
+        button.Height = 32;
+        button.FontSize = 13;
+        return button;
+    }
+
+    // Rebuild the small preview only when the display mode changes. Each
+    // tile shows the scheme's own default accent and alternating row colors.
+    Grid ThemePreview(ThemeScheme scheme, bool dark)
+    {
+        var colors = scheme.For(dark);
+        var accent = _palette.AccentFor(scheme.Accent, dark);
+        var highlight = new SolidColorBrush(accent);
+        var ink = new SolidColorBrush(Palette.Tint(Palette.Rgb(colors.Text), 95));
+        var grid = new Grid { Padding = new(4), RowSpacing = 3 };
+        grid.RowDefinitions.Add(new() { Height = new GridLength(43) });
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var window = new Grid { CornerRadius = new(4) };
-        Brush Fill(uint light, uint dark)
-        {
-            if (id != "Default") return new SolidColorBrush(Palette.Rgb(id == "Dark" ? dark : light));
-            return new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,0),
-                GradientStops = { new GradientStop { Offset = .5, Color = Palette.Rgb(light) },
-                                  new GradientStop { Offset = .5, Color = Palette.Rgb(dark) } } };
-        }
-        window.Background = Fill(0xE7EDF5,0x20242D);
-        var surface = new Grid { Margin = new(9,8,9,-4), CornerRadius = new(4),
-            Background = Fill(0xFFFFFF,0x353B48) };
-        var search = new Border { Margin = new(6,6,6,0), VerticalAlignment = VerticalAlignment.Top,
-            CornerRadius = new(2), Height = 12, Background = Fill(0xEDF2F8,0x454D5E),
-            Child = new FontIcon { Glyph = "\uE721", FontSize = 8, Margin = new(4,0,0,0),
-                HorizontalAlignment = HorizontalAlignment.Left, Foreground = _palette.Accent } };
-        surface.Children.Add(search);
+        var frame = new Grid { CornerRadius = new(4), Padding = new(6,5,6,0),
+            Background = new SolidColorBrush(Palette.Mix(Palette.Rgb(colors.Frame), accent, .23)) };
+        var window = new Grid { CornerRadius = new(3,3,0,0), Background = new SolidColorBrush(Palette.Rgb(colors.Paper)) };
+        var search = new Border { Height = 11, VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Palette.Rgb(colors.Input)), BorderThickness = new(0,0,0,1),
+            BorderBrush = highlight, Child = new FontIcon { Glyph = "\uE721", FontSize = 7,
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new(4,0,0,0), Foreground = highlight } };
+        window.Children.Add(search);
         for (int n = 0; n < 3; n++)
         {
-            var line = new Grid { Height = 5, VerticalAlignment = VerticalAlignment.Top, Margin = new(7,23+n*10,7,0) };
-            line.Children.Add(new Border { Width = 6, CornerRadius = new(1), HorizontalAlignment = HorizontalAlignment.Left,
-                Background = n == 0 ? _palette.Accent : Fill(0xBDCADB,0x8592A7) });
-            line.Children.Add(new Border { Height = 3, Margin = new(11,0,n == 1 ? 30 : n == 2 ? 19 : 6,0),
-                CornerRadius = new(1.5), Background = n == 0 ? _palette.Accent : Fill(0xD5DFEB,0x657189) });
-            surface.Children.Add(line);
+            var row = new Grid { Height = 9, Margin = new(0, 11 + n * 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            if (n == 1) row.Background = new SolidColorBrush(Palette.Alternate(colors, scheme.RowContrast));
+            row.Children.Add(new Border { Width = 5, Height = 5, Margin = new(5,0,0,0),
+                HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(1), Background = highlight });
+            row.Children.Add(new Border { Height = 2, Margin = new(14,0,n == 1 ? 32 : n == 2 ? 18 : 10,0),
+                CornerRadius = new(1), Background = n == 0 ? highlight : ink });
+            window.Children.Add(row);
         }
-        window.Children.Add(surface);
-        grid.Children.Add(window);
-        var caption = new TextBlock { Text = label, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center };
+        frame.Children.Add(window);
+        grid.Children.Add(frame);
+        var caption = new TextBlock { Text = scheme.Name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
         Grid.SetRow(caption,1);
         grid.Children.Add(caption);
         return grid;
@@ -187,18 +195,39 @@ public sealed partial class SettingsPanel : UserControl
     {
         foreach (var (id, name) in Appearance.Themes)
         {
-            var b = Choice(name, ThemePreview(id,name), () => Change(Draft with { Theme = id }));
-            Grid.SetColumn(b, Themes.Children.Count);
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+            var glyph = id switch { "Light" => "\uE706", "Dark" => "\uE708", _ => "\uE7F4" };
+            line.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new TextBlock { Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+            var b = Segment(name, line, id == "Default" ? 104 : 80, () => Change(Draft with { Theme = id }));
             Themes.Children.Add(b);
             _themes.Add(id,b);
         }
+        foreach (var scheme in ThemeScheme.All)
+        {
+            var accentName = Palette.Choices.First(c => c.Id == scheme.Accent).Name;
+            string info = $"{scheme.Name} · {accentName} · 交替行{Appearance.Contrasts[scheme.RowContrast]}";
+            var b = Choice(info, scheme.Name, () => Change(Draft.WithScheme(scheme.Id)));
+            ToolTipService.SetToolTip(b, info);
+            Grid.SetRow(b, Schemes.Children.Count / 4);
+            Grid.SetColumn(b, Schemes.Children.Count % 4);
+            Schemes.Children.Add(b);
+            _schemes.Add(scheme.Id, b);
+        }
+        foreach (var level in Enumerable.Range(0, Appearance.Contrasts.Length))
+        {
+            string name = Appearance.Contrasts[level];
+            var b = Segment("交替行对比度" + name, name, 64, () => Change(Draft with { RowContrast = level }));
+            ContrastChoices.Children.Add(b);
+            _contrasts.Add(b);
+        }
         foreach (var (id, name, _, _) in Palette.Choices)
         {
-            var dot = new Border { CornerRadius = new(13), Width = 26, Height = 26,
+            var dot = new Border { CornerRadius = new(12), Width = 24, Height = 24,
                 Child = new FontIcon { Glyph = "\uE73E", FontSize = 13 } };
             var b = Choice(name, dot, () => Change(Draft with { Accent = id }));
-            b.Width = b.Height = 36;
-            b.CornerRadius = new(18);
+            b.Width = b.Height = 34;
+            b.CornerRadius = new(17);
             b.HorizontalAlignment = HorizontalAlignment.Center;
             ToolTipService.SetToolTip(b, name);
             Grid.SetColumn(b, Swatches.Children.Count);
@@ -207,11 +236,7 @@ public sealed partial class SettingsPanel : UserControl
         }
         foreach (var (id, name) in Appearance.Densities)
         {
-            var b = Choice(name, name, () => Change(Draft with { Density = id }));
-            b.HorizontalContentAlignment = HorizontalAlignment.Center;
-            b.Width = 62;
-            b.Height = 32;
-            b.FontSize = 13;
+            var b = Segment(name, name, 64, () => Change(Draft with { Density = id }));
             DensityChoices.Children.Add(b);
             _density.Add(id,b);
         }
@@ -239,7 +264,6 @@ public sealed partial class SettingsPanel : UserControl
         {
             IconPicker.SelectedIndex = Array.FindIndex(Appearance.Icons, t => t.Id == value.IconStyle);
             Highlight.IsChecked = value.Highlight;
-            Stripe.IsChecked = value.Stripe;
             CategoryIcons.IsChecked = value.CategoryIcons;
             HeightHint.Text = $"{value.RowHeight} px";
             IconSample.Visibility = value.IconStyle == "None" ? Visibility.Collapsed : Visibility.Visible;
@@ -264,6 +288,19 @@ public sealed partial class SettingsPanel : UserControl
             AutomationProperties.SetItemStatus(button, active ? "已选择" : "");
         }
         foreach (var (id, b) in _themes) Mark(b, Draft.Theme == id);
+        var mode = (dark, _palette.HighContrast);
+        foreach (var scheme in ThemeScheme.All)
+        {
+            var b = _schemes[scheme.Id];
+            if (_previewMode != mode) b.Content = ThemePreview(scheme, dark);
+            Mark(b, Draft.Scheme == scheme.Id);
+        }
+        _previewMode = mode;
+        bool custom = Draft != Draft.WithScheme(Draft.Scheme);
+        AccentName.Text = Palette.Choices.First(t => t.Id == Draft.Accent).Name;
+        ResetColors.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        SchemeHint.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        for (int i = 0; i < _contrasts.Count; i++) Mark(_contrasts[i], i == Draft.RowContrast);
         foreach (var (id, b) in _density) Mark(b, Draft.Density == id);
         foreach (var (id, b) in _swatches)
         {
@@ -276,12 +313,12 @@ public sealed partial class SettingsPanel : UserControl
             glyph.Foreground = new SolidColorBrush(dark ? Colors.Black : Colors.White);
             glyph.Glyph = active ? "\uE73E" : id == "System" ? "\uE770" : "";
         }
-        AccentName.Text = Palette.Choices.First(t => Draft.Accent == t.Id).Name;
     }
 
     void ShowLook(object sender, RoutedEventArgs e) => SwitchTab(false);
     void ShowIndex(object sender, RoutedEventArgs e) => SwitchTab(true);
     void Restore(object sender, RoutedEventArgs e) => Change(new Appearance());
+    void RestoreScheme(object sender, RoutedEventArgs e) => Change(Draft.WithScheme(Draft.Scheme));
     void SwitchTab(bool index)
     {
         Look.Visibility = RestoreButton.Visibility = index ? Visibility.Collapsed : Visibility.Visible;

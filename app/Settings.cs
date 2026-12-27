@@ -63,7 +63,7 @@ public sealed partial class MainWindow
                 dialog.RequestedTheme = Root.ActualTheme;
                 panel.RefreshPalette();
             }
-            double PanelHeight() => Math.Clamp(Root.ActualHeight - 198, 140, 424);
+            double PanelHeight() => Math.Clamp(Root.ActualHeight - 202, 140, 502);
             void ResizePanel(object sender, SizeChangedEventArgs args) => panel.Height = PanelHeight();
             panel.Height = PanelHeight();
             panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index);

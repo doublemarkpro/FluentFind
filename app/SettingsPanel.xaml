@@ -14,7 +14,7 @@
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
         </Grid.Resources>
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,14" ColumnSpacing="6">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="6">
             <Button x:Name="LookTab" Style="{StaticResource Tab}" Click="ShowLook">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE790;" FontSize="15"/>
@@ -40,25 +40,53 @@
         <ScrollViewer Grid.Row="1" x:Name="Body" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" IsTabStop="False">
             <Grid Margin="0,0,6,0">
-                <StackPanel x:Name="Look" Spacing="12">
-                    <TextBlock Text="主题" Style="{StaticResource Caption}"/>
-                    <Grid x:Name="Themes" ColumnDefinitions="*,*,*" ColumnSpacing="12"/>
-                    <Grid Margin="0,3,0,0">
-                        <TextBlock Text="强调色" Style="{StaticResource Caption}"/>
-                        <TextBlock x:Name="AccentName" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right"/>
+                <StackPanel x:Name="Look" Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="外观模式" Style="{StaticResource Caption}"/>
+                        <StackPanel Grid.Column="1" x:Name="Themes" Orientation="Horizontal" Spacing="4"/>
                     </Grid>
-                    <Grid x:Name="Swatches" ColumnDefinitions="*,*,*,*,*,*,*,*" Margin="-6,-6,-6,0"/>
+                    <Grid ColumnDefinitions="*,Auto" Height="24">
+                        <TextBlock Text="主题配色" Style="{StaticResource Caption}"/>
+                        <TextBlock x:Name="SchemeHint" Text="同时应用强调色和交替行对比度" Grid.Column="1"
+                                   FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <Button x:Name="ResetColors" Grid.Column="1" Click="RestoreScheme" Visibility="Collapsed"
+                                Style="{StaticResource SubtleButtonStyle}" FontSize="12" Padding="6,0" MinHeight="0"
+                                VerticalAlignment="Stretch" ToolTipService.ToolTip="保留主题，仅恢复这套主题的强调色和行对比度">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="&#xE7A7;" FontSize="12"/>
+                                <TextBlock FontSize="12" Text="还原主题配色"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <Grid x:Name="Schemes" ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto"
+                          RowSpacing="7" ColumnSpacing="8" Margin="0,-4,0,0"/>
+                    <Grid ColumnDefinitions="96,*">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="强调色" Style="{StaticResource Caption}"/>
+                            <TextBlock x:Name="AccentName" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <Grid Grid.Column="1" x:Name="Swatches" ColumnDefinitions="*,*,*,*,*,*,*,*,*" Margin="0,0,-3,0"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <TextBlock Text="交替行对比度" Style="{StaticResource Caption}"/>
+                        <Border Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                CornerRadius="4" VerticalAlignment="Center" HorizontalAlignment="Left" ToolTipService.ToolTip="列表行底色预览">
+                            <Grid x:Name="StripePreview" RowDefinitions="*,*,*" Width="40" Height="21">
+                                <Border Grid.Row="1" x:Name="StripeBand"/>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="2" x:Name="ContrastChoices" Orientation="Horizontal" Spacing="4"/>
+                    </Grid>
                     <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                         <Grid RowDefinitions="Auto,Auto">
-                            <Grid Padding="14,11" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                            <Grid Padding="12,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
                                 <TextBlock Text="文件图标" VerticalAlignment="Center"/>
                                 <StackPanel x:Name="IconSample" Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="IconPicker" Grid.Column="2" Width="142" AutomationProperties.Name="文件图标"/>
                             </Grid>
                             <Border Height="1" VerticalAlignment="Bottom" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <Grid Grid.Row="1" Padding="14,11" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Grid Grid.Row="1" Padding="12,8" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                                     <TextBlock Text="列表行距"/>
                                     <TextBlock x:Name="HeightHint" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -67,10 +95,9 @@
                             </Grid>
                         </Grid>
                     </Border>
-                    <Grid ColumnDefinitions="*,*,Auto">
-                        <CheckBox x:Name="Highlight" MinWidth="0" FontSize="13" Content="高亮关键词"/>
-                        <CheckBox Grid.Column="1" x:Name="Stripe" MinWidth="0" FontSize="13" Content="交替行底色"/>
-                        <CheckBox Grid.Column="2" x:Name="CategoryIcons" MinWidth="0" FontSize="13" Content="分类图标"
+                    <Grid ColumnDefinitions="*,*" Margin="0,-4,0,0">
+                        <CheckBox x:Name="Highlight" MinWidth="0" FontSize="13" Content="高亮搜索关键词"/>
+                        <CheckBox Grid.Column="1" x:Name="CategoryIcons" MinWidth="0" FontSize="13" Content="显示分类图标"
                                   ToolTipService.ToolTip="窗口较窄时自动收起分类图标"/>
                     </Grid>
                 </StackPanel>
