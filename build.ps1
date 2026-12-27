@@ -36,7 +36,7 @@ try {
     if (-not (Test-Path -LiteralPath "$publish\updater\FluentFind.Update.exe")) {throw 'Package is missing the update helper'}
     & .\scripts\package_update.ps1 -SourceDir $publish -OutputDir $OutputDir -Version $version
     if ($Setup) {
-        & .\scripts\build_setup.ps1 -OutputDir $OutputDir -Offline:$Offline
+        & .\scripts\build_setup.ps1 -OutputDir $OutputDir
     }
     Write-Host "Ready: $publish\FluentFind.exe"
 } finally {

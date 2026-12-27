@@ -1,4 +1,4 @@
-# FluentFind 0.7.0
+# FluentFind 0.7.1
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
@@ -8,11 +8,16 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 ## 安装和运行
 
-适用于 Windows 10 2004 及更高版本的 x64 系统。首次使用推荐下载 **FluentFind-Setup-x64.exe**，运行中文向导。安装包内含 .NET 11、Windows App Runtime 2.7 和 Visual C++ x64 运行库，补装缺失组件时可能需要 Windows 授权。
+适用于 Windows 10 2004 及更高版本的 x64 系统。首次使用推荐下载 **FluentFind-Setup-x64.exe**（约 7 MiB）。向导会检查本机的 .NET 11、Windows App Runtime 2.7 和 Visual C++ x64。运行库齐全时可以断网安装。
+
+如果缺少组件或版本过低，向导会列出需要补装的项目和下载量。例如只缺 .NET 11 时，额外下载约 31.5 MiB。选择“是”后才会从微软下载，所有文件通过大小、SHA-256 和微软数字签名校验后再安装。下载时可以取消，失败时可以重试。补装运行库可能需要 Windows 授权。
+
+![隔离测试中三项运行库均缺失时的下载确认提示](docs/images/runtime-check.jpg)
 
 - 默认安装到当前用户的 `%LOCALAPPDATA%\Programs\FluentFind`，自动创建开始菜单快捷方式，完成时可选桌面快捷方式。
 - 已有运行库的用户也可以完整解压 `FluentFind-win-x64.zip`，保留引擎、资源和 `updater` 子目录，双击 `FluentFind\FluentFind.exe`。两种版本均无需手动下载 JSON。
-- 已在使用 0.6.x 的用户可直接通过“设置 → 更新”升级，继续使用便携版。若要改为安装版，请先退出旧版，选择独立的空目录安装，再从开始菜单启动。0.5.1 及更早版本需要手动升级。
+- 已安装 0.6.0 或更高版本的用户可通过“设置 → 更新”升级，保留原安装方式。若要改为安装版，请先退出旧版，选择独立的空目录安装，再从开始菜单启动。0.5.1 及更早版本需要手动升级。
+- 静默安装（`/S`）要求本机已有所需运行库，缺少组件时返回退出码 `2`，不会自动下载。
 - 在 Windows“已安装的应用”中卸载时，移除该安装目录对应的启动项，保留共享运行库及 `%LOCALAPPDATA%\FluentFind` 下的个人设置和索引。
 
 首次运行默认使用普通权限扫描所有本地固定磁盘。再次运行时会先显示快照，再在后台核对目录。右上角齿轮里的“索引”可选择磁盘、添加文件夹。只需索引子目录时，同时取消勾选包含它的整盘。工具栏的“全部位置”只限定本次查询范围。
@@ -152,7 +157,7 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 脚本运行 Rust 发布版测试，分别发布 WinUI 应用和更新助手，生成 `artifacts\FluentFind-win-x64.zip` 及同名 `.json` 清单。重新打包前请退出同目录运行中的发布版，也可使用 `-OutputDir .\artifacts\candidate` 构建到独立目录。手工编译可用 `dotnet build app -c Release`。
 
-构建安装包需要 NSIS 3（含简体中文语言文件）。可将环境变量 `MAKENSIS` 指向 `makensis.exe`。首次运行 `.\build.ps1 -Setup` 会将微软运行库缓存到 `artifacts\setup-deps`，校验签名和 SHA-256 后生成安装程序。缓存完整后可用 `-Setup -Offline`。如运行库版本变更，请先核实官方发行文件再更新 `scripts/build_setup.ps1` 中的摘要。
+构建安装包需要 NSIS 3（含简体中文语言文件）和 Windows 自带的 .NET Framework 4.8 编译器。可将环境变量 `MAKENSIS` 指向 `makensis.exe`。运行 `.\build.ps1 -Setup` 生成轻量安装包，构建时无需下载运行库。`-Setup -Offline` 只影响本地构建，安装时仍会按需询问是否下载。升级运行库时，核实微软原始发行文件并同步更新 `installer/RuntimeDownload.cs` 中的直链、大小和摘要，以及 `installer/Dependencies.nsh` 中的检测条件和提示。
 
 发布时递增 `app/FluentFind.csproj` 中的版本号，使用对应的 `v主版本.次版本.修订号` 标签。将同一次构建生成的 Setup、ZIP 和 JSON 一起上传到 GitHub Release，确认摘要后再公开为最新正式版。不要重新压缩 ZIP，清单记录了各文件的精确字节位置。新增分发文件时须同步检查 `updater/ValidPath.cs` 的允许路径。
 
@@ -165,6 +170,10 @@ pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
 pwsh -NoProfile -File scripts/verify_startup.ps1
 pwsh -NoProfile -File scripts/build_setup.ps1 -OutputDir artifacts -TestBuild
 pwsh -NoProfile -File scripts/verify_setup.ps1 -SourceDir artifacts
+# 本机运行库齐全时，验证真实检测、安装和卸载流程
+pwsh -NoProfile -File scripts/verify_setup.ps1 -SourceDir artifacts -UseInstalledRuntimes
+# 从微软下载并校验三项运行库（约 169 MiB），不执行安装程序
+pwsh -NoProfile -File scripts/verify_runtime_download.ps1 -Live
 # 发布后核对线上文件并实测 Range 下载，不安装到用户目录
 dotnet run --project tests/Updates -- artifacts --live
 ```

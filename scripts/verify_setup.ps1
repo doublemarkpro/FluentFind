@@ -2,7 +2,10 @@
 # pwsh -NoProfile -File scripts\verify_setup.ps1
 # Only the TEST_BUILD installer writes to this private key and TestMenu.
 [CmdletBinding()]
-param([string]$SourceDir = "$PSScriptRoot\..\artifacts\publish-070")
+param(
+    [string]$SourceDir = "$PSScriptRoot\..\artifacts",
+    [switch]$UseInstalledRuntimes
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -12,9 +15,9 @@ function Assert-Setup([bool]$ok, [string]$message) {
 
 $artifacts = Get-Item -LiteralPath "$PSScriptRoot\..\artifacts"
 $source = Get-Item -LiteralPath $SourceDir
+Assert-Setup ($source.FullName -eq $artifacts.FullName -or $source.Parent.FullName -eq $artifacts.FullName) 'Expected artifacts or a direct build subdirectory'
 $setup = Get-Item -LiteralPath "$($source.FullName)\FluentFind-Setup-test.exe"
 $json = Get-Item -LiteralPath "$($source.FullName)\FluentFind-win-x64.json"
-Assert-Setup ($source.Parent.FullName -eq $artifacts.FullName) 'Expected a build directory under artifacts'
 foreach ($item in $artifacts, $source, $setup, $json) {
     Assert-Setup (!($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'Refusing a linked build path'
 }
@@ -38,12 +41,15 @@ $hkcu = [Microsoft.Win32.Registry]::CurrentUser
 $other = '"' + $sandbox + '\Portable Copy\FluentFind.exe" --startup'
 $personal = 'personal.txt', 'Assets\notes.txt', 'updater\private.txt', 'TestMenu\other.txt'
 
-function Invoke-Setup([switch]$Uninstall) {
+function Invoke-Setup([switch]$Uninstall, [ValidateRange(0,7)][int]$Missing = 0) {
     $exe = if ($Uninstall) { "$install\Uninstall.exe" } else { $setup.FullName }
     # NSIS takes the rest of the raw command line as an unquoted absolute path.
-    $arguments = if ($Uninstall) { "/S _?=$install" } else { "/S /D=$install" }
+    $arguments = if ($Uninstall) { "/S _?=$install" }
+                 elseif ($UseInstalledRuntimes -and !$Missing) { "/S /D=$install" }
+                 else { "/S /TESTMISSING=$Missing /D=$install" }
+    $expected = if ($Missing) { 2 } else { 0 }
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $sandbox -WindowStyle Hidden -PassThru -Wait
-    Assert-Setup ($process.ExitCode -eq 0) "$exe returned $($process.ExitCode)"
+    Assert-Setup ($process.ExitCode -eq $expected) "$exe $arguments returned $($process.ExitCode), expected $expected"
 }
 
 function Assert-Installed {
@@ -86,6 +92,16 @@ try {
     Assert-Setup (!(Test-Path -LiteralPath "HKCU:\$key")) 'Existing test registry key, refusing to overwrite'
     [Microsoft.Win32.Registry]::SetValue("HKEY_CURRENT_USER\$key", 'Owner', $id)
     [void](New-Item -ItemType Directory -Path $sandbox)
+    foreach ($missing in 1..7) {
+        $install = "$sandbox\缺少运行库 $missing"
+        Invoke-Setup -Missing $missing
+        Assert-Setup (!(Get-ChildItem -LiteralPath $sandbox -Force)) "Missing runtime $missing left installation files"
+        $entry = $hkcu.OpenSubKey($key)
+        try {
+            Assert-Setup ($entry.SubKeyCount -eq 0 -and $entry.ValueCount -eq 1 -and $entry.GetValue('Owner') -ceq $id) "Missing runtime $missing changed the registry"
+        } finally { $entry.Dispose() }
+    }
+    Write-Host "PASS lightweight installer ($($setup.Length) bytes), all seven missing-runtime combinations exit 2 without installing"
     foreach ($case in 'foreign','own') {
         $install = "$sandbox\测试 目录 $case"
         $own = '"' + $install + '\FluentFind.exe" --startup'

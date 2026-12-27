@@ -2,9 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$OutputDir = "$PSScriptRoot\..\artifacts",
-    [string]$Dependencies = "$PSScriptRoot\..\artifacts\setup-deps",
     [string]$Compiler = $env:MAKENSIS,
-    [switch]$Offline,
     [switch]$TestBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -22,31 +20,16 @@ if (!$Compiler) {
 }
 if (!$Compiler) { throw 'Install NSIS 3 with Chinese language files, or set MAKENSIS to makensis.exe.' }
 $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
-$Dependencies = [IO.Path]::GetFullPath($Dependencies)
-function Get-Redistributable([string]$name, [string]$url, [string]$hash) {
-    $file = Join-Path $Dependencies $name
-    if (!(Test-Path -LiteralPath $file)) {
-        if ($Offline) { throw "Offline setup build needs $file" }
-        $tmp = "$file.$([guid]::NewGuid().ToString('N')).tmp.exe"
-        Invoke-WebRequest -Uri $url -OutFile $tmp -TimeoutSec 600
-        if ((Get-FileHash -LiteralPath $tmp).Hash -ne $hash) { throw "Unexpected $name digest. Review the new Microsoft release before updating the pin." }
-        [IO.File]::Move($tmp, $file)
-    }
-    $signature = Get-AuthenticodeSignature -LiteralPath $file
-    if ((Get-FileHash -LiteralPath $file).Hash -ne $hash -or $signature.Status -ne 'Valid' -or
-        $signature.SignerCertificate.Subject -notmatch '(?:^|, )O=Microsoft Corporation(?:,|$)') { throw "Unverified runtime: $name" }
-}
-if (!$TestBuild) {
-    $null = [IO.Directory]::CreateDirectory($Dependencies)
-    Get-Redistributable 'dotnet-11.exe' 'https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.exe' '5F007D8943C9D330FB229468A91E89AAE7E56842772056FD01D306E8D52E60E6'
-    Get-Redistributable 'WindowsAppRuntimeInstall-x64.exe' 'https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe' '868F590FB7C3D714F00DE4131B2C2B7108147FE3F52E4C6CB00A343918305F4F'
-    Get-Redistributable 'vc_redist.x64.exe' 'https://aka.ms/vc14/vc_redist.x64.exe' '7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835'
-}
 
 # Generate explicit File/Delete instructions only for the checked release.
 # Never recurse over a developer's output or a user's installation directory.
 $work = [IO.Directory]::CreateTempSubdirectory('FluentFind-package-')
 try {
+    # Use the inbox .NET Framework so the downloader runs before .NET 11 is installed.
+    $downloader = Join-Path $work.FullName 'RuntimeDownload.exe'
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$downloader" "$PSScriptRoot\..\installer\RuntimeDownload.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Runtime downloader build failed' }
+
     $install = [Collections.Generic.List[string]]::new()
     $remove = [Collections.Generic.List[string]]::new()
     $size = 0
@@ -67,12 +50,15 @@ try {
     $remove | Set-Content -LiteralPath $removal -Encoding utf8BOM
     $filename = if ($TestBuild) { 'FluentFind-Setup-test.exe' } else { 'FluentFind-Setup-x64.exe' }
     $flags = @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$version","/DKIB=$([math]::Ceiling($size/1024))",
-        "/DOUTPUT=$root\$filename","/DDEPS=$Dependencies","/DPAYLOAD=$payload","/DREMOVAL=$removal")
+        "/DOUTPUT=$root\$filename","/DDOWNLOADER=$downloader","/DPAYLOAD=$payload","/DREMOVAL=$removal")
     if ($TestBuild) { $flags += '/DTEST_BUILD' }
     & $Compiler @flags "$PSScriptRoot\..\installer\FluentFind.nsi"
     if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
+    if ((Get-Item -LiteralPath "$root\$filename").Length -gt (Get-Item -LiteralPath "$root\FluentFind-win-x64.zip").Length + 1MB) {
+        throw 'Setup unexpectedly exceeds the portable package size. Check for bundled installers.'
+    }
     Write-Host "Built $root\$filename"
 } finally {
-    foreach ($file in @('files.nsh','remove.nsh')) { [IO.File]::Delete((Join-Path $work.FullName $file)) }
+    foreach ($file in @('files.nsh','remove.nsh','RuntimeDownload.exe')) { [IO.File]::Delete((Join-Path $work.FullName $file)) }
     [IO.Directory]::Delete($work.FullName)
 }

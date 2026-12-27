@@ -36,7 +36,7 @@ VIAddVersionKey "LegalCopyright" "FluentFind contributors"
 !define MUI_UNICON "..\app\Assets\FluentFind.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 FluentFind ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "为当前用户安装 FluentFind，并在开始菜单中创建快捷方式。$\r$\n$\r$\n如果缺少运行库，安装程序会先安装随附的 Microsoft 组件，Windows 可能会请求授权。$\r$\n$\r$\n请先从托盘退出旧版。你可以在安装后通过“设置 → 快捷键”开启登录时自动启动。"
+!define MUI_WELCOMEPAGE_TEXT "为当前用户安装 FluentFind，并在开始菜单中创建快捷方式。$\r$\n$\r$\n向导会先检查本机运行库。仅在缺少组件时，才会列出下载量，征得你同意后从微软下载并安装。$\r$\n$\r$\n如果旧版仍在运行，请先右键托盘图标，选择“退出 FluentFind”。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -106,8 +106,8 @@ Function AddDesktopShortcut
     WriteRegDWORD HKCU "${APPKEY}" "DesktopShortcut" 1
   ${EndIf}
 FunctionEnd
-!include "Dependencies.nsh"
 !endif
+!include "Dependencies.nsh"
 
 Section "FluentFind"
   !insertmacro CheckClosed
@@ -142,10 +142,8 @@ Section "FluentFind"
       !insertmacro StopSetup "开始菜单中已有同名快捷方式，请先检查并重命名。"
     ${EndIf}
   ${EndIf}
-  !ifndef TEST_BUILD
-    Call InstallDependencies
-    !insertmacro CheckClosed
-  !endif
+  Call InstallDependencies
+  !insertmacro CheckClosed
   SetOverwrite on
   !include "${PAYLOAD}"
   SetOutPath "$INSTDIR"
