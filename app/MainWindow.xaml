@@ -61,14 +61,22 @@
                 <Setter Property="BorderThickness" Value="0"/>
             </Style>
             <Style x:Key="SearchSwitch" TargetType="ToggleButton">
-                <Setter Property="Padding" Value="6,0"/>
+                <Setter Property="Padding" Value="0"/>
                 <Setter Property="MinWidth" Value="32"/>
-                <Setter Property="Height" Value="27"/>
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="CornerRadius" Value="5"/>
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Background" Value="Transparent"/>
+            </Style>
+            <!-- Center the glyphs, not the full line box. The labels' visible
+                 ink sits about 1 DIP below the cap-height center. -->
+            <Style x:Key="SearchSwitchText" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Tight"/>
+                <Setter Property="Margin" Value="0,0,0,2"/>
             </Style>
             <Style x:Key="Column" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Padding" Value="12,0"/>
@@ -131,7 +139,7 @@
             <Border x:Name="SearchFrame" CornerRadius="8" Background="{ThemeResource ActiveInput}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid ColumnDefinitions="42,*,Auto" Padding="0,0,8,0">
                     <FontIcon x:Name="SearchSymbol" Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource FFAccent}"/>
-                    <TextBox x:Name="Search" Grid.Column="1" PlaceholderText="搜索文件和文件夹" FontSize="15" Padding="0,10,6,0" BorderThickness="0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Background="Transparent" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" AutomationProperties.Name="搜索文件和文件夹" TextChanged="InputChanged" GotFocus="InputFocused" LostFocus="InputBlurred">
+                    <TextBox x:Name="Search" Grid.Column="1" MinHeight="0" PlaceholderText="搜索文件和文件夹" FontSize="15" Padding="0,10,6,0" BorderThickness="0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Background="Transparent" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" AutomationProperties.Name="搜索文件和文件夹" TextChanged="InputChanged" GotFocus="InputFocused" LostFocus="InputBlurred">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
                             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
@@ -141,10 +149,18 @@
                     <Border Grid.ColumnSpan="3" x:Name="FocusLine" VerticalAlignment="Bottom" Margin="-1,0,-9,-1" Height="2" CornerRadius="1" Background="{ThemeResource FFAccent}" Visibility="Collapsed"/>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                         <Border Width="1" Height="20" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,0,3,0"/>
-                        <ToggleButton x:Name="CaseSwitch" Content="Aa" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="区分大小写" AutomationProperties.Name="区分大小写"/>
-                        <ToggleButton x:Name="PathSwitch" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="匹配完整路径" AutomationProperties.Name="匹配完整路径"><FontIcon Glyph="&#xE8B7;" FontSize="15"/></ToggleButton>
-                        <ToggleButton x:Name="RegexSwitch" Style="{StaticResource SearchSwitch}" Content=".*" FontFamily="Consolas" FontSize="16" Click="OptionClicked" ToolTipService.ToolTip="正则表达式" AutomationProperties.Name="正则表达式"/>
-                        <ToggleButton x:Name="PinyinSwitch" Style="{StaticResource SearchSwitch}" Content="拼" Click="OptionClicked" ToolTipService.ToolTip="全拼和首字母匹配" AutomationProperties.Name="拼音检索"/>
+                        <ToggleButton x:Name="CaseSwitch" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="区分大小写" AutomationProperties.Name="区分大小写">
+                            <TextBlock Text="Aa" Style="{StaticResource SearchSwitchText}"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="PathSwitch" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="匹配完整路径" AutomationProperties.Name="匹配完整路径">
+                            <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="RegexSwitch" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="正则表达式" AutomationProperties.Name="正则表达式">
+                            <TextBlock Text=".*" Style="{StaticResource SearchSwitchText}" FontFamily="Consolas" FontSize="16"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="PinyinSwitch" Style="{StaticResource SearchSwitch}" Click="OptionClicked" ToolTipService.ToolTip="全拼和首字母匹配" AutomationProperties.Name="拼音检索">
+                            <TextBlock Text="拼" Style="{StaticResource SearchSwitchText}"/>
+                        </ToggleButton>
                     </StackPanel>
                 </Grid>
             </Border>
