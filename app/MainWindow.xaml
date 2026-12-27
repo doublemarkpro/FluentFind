@@ -127,7 +127,7 @@
                 <Border Width="1" Height="14" Margin="4,0" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" Margin="16,10,16,0" RowDefinitions="45,47">
+        <Grid Grid.Row="1" Margin="16,10,16,0" RowDefinitions="Auto,47">
             <Border x:Name="SearchFrame" CornerRadius="8" Background="{ThemeResource ActiveInput}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid ColumnDefinitions="42,*,Auto" Padding="0,0,8,0">
                     <FontIcon x:Name="SearchSymbol" Glyph="&#xE721;" FontSize="18" Foreground="{ThemeResource FFAccent}"/>

@@ -9,9 +9,9 @@ namespace FluentFind;
 public sealed partial class SettingsPanel : UserControl
 {
     readonly Dictionary<string, CheckBox> _locations = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, Button> _themes = [], _schemes = [], _swatches = [], _density = [];
+    readonly Dictionary<string, Button> _themes = [], _schemes = [], _density = [];
     readonly List<Button> _contrasts = [];
-    (bool Dark, bool HighContrast)? _previewMode;
+    readonly Dictionary<string, (bool Dark, bool HighContrast, string Accent, int Contrast)> _previews = [];
     readonly List<(Border Slot, string Name, bool Folder)> _examples = [];
     Palette _palette = null!;
     ContentDialog _dialog = null!;
@@ -67,6 +67,14 @@ public sealed partial class SettingsPanel : UserControl
         StripePreview.Background = palette.Paper;
         StripeBand.Background = palette.Stripe;
         BuildChoices();
+        SearchHeightSlider.Minimum = SearchHeightInput.Minimum = Appearance.MinSearchHeight;
+        SearchHeightSlider.Maximum = SearchHeightInput.Maximum = Appearance.MaxSearchHeight;
+        SearchHeightSlider.ValueChanged += (_, args) => SetSearchHeight(args.NewValue);
+        SearchHeightInput.ValueChanged += (_, args) => SetSearchHeight(args.NewValue);
+        SearchHeightInput.LostFocus += (_, _) =>
+        {
+            if (double.IsNaN(SearchHeightInput.Value)) SearchHeightInput.Value = Draft.SearchHeight;
+        };
         IconPicker.ItemsSource = Appearance.Icons.Select(x => x.Name).ToArray();
         IconPicker.SelectionChanged += (_,_) =>
         {
@@ -177,16 +185,22 @@ public sealed partial class SettingsPanel : UserControl
         return button;
     }
 
-    // Rebuild the small preview only when the display mode changes. Each
-    // tile shows the scheme's own default accent and alternating row colors.
-    Grid ThemePreview(ThemeScheme scheme, bool dark)
+    void SetSearchHeight(double height)
+    {
+        if (_refreshing || !double.IsFinite(height)) return;
+        int pixels = Math.Clamp((int)Math.Round(height), Appearance.MinSearchHeight, Appearance.MaxSearchHeight);
+        if (pixels == Draft.SearchHeight) SearchHeightInput.Value = pixels;
+        else Change(Draft with { SearchHeight = pixels });
+    }
+
+    Grid ThemePreview(ThemeScheme scheme, bool dark, int contrast)
     {
         var colors = scheme.For(dark);
         var accent = _palette.AccentFor(scheme.Accent, dark);
         var highlight = new SolidColorBrush(accent);
         var ink = new SolidColorBrush(Palette.Tint(Palette.Rgb(colors.Text), 95));
         var grid = new Grid { Padding = new(4), RowSpacing = 3 };
-        grid.RowDefinitions.Add(new() { Height = new GridLength(43) });
+        grid.RowDefinitions.Add(new() { Height = new GridLength(38) });
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var frame = new Grid { CornerRadius = new(4), Padding = new(6,5,6,0),
             Background = new SolidColorBrush(Palette.Mix(Palette.Rgb(colors.Frame), accent, .23)) };
@@ -198,8 +212,8 @@ public sealed partial class SettingsPanel : UserControl
         window.Children.Add(search);
         for (int n = 0; n < 3; n++)
         {
-            var row = new Grid { Height = 9, Margin = new(0, 11 + n * 9, 0, 0), VerticalAlignment = VerticalAlignment.Top };
-            if (n == 1) row.Background = new SolidColorBrush(Palette.Alternate(colors, scheme.RowContrast));
+            var row = new Grid { Height = 7, Margin = new(0, 11 + n * 7, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            if (n == 1) row.Background = new SolidColorBrush(Palette.Alternate(colors, contrast));
             row.Children.Add(new Border { Width = 5, Height = 5, Margin = new(5,0,0,0),
                 HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(1), Background = highlight });
             row.Children.Add(new Border { Height = 2, Margin = new(14,0,n == 1 ? 32 : n == 2 ? 18 : 10,0),
@@ -208,7 +222,9 @@ public sealed partial class SettingsPanel : UserControl
         }
         frame.Children.Add(window);
         grid.Children.Add(frame);
-        var caption = new TextBlock { Text = scheme.Name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
+        caption.Children.Add(new Border { Height = 9, Width = 9, CornerRadius = new(5), Background = highlight, VerticalAlignment = VerticalAlignment.Center });
+        caption.Children.Add(new TextBlock { Text = scheme.Name, FontSize = 12 });
         Grid.SetRow(caption,1);
         grid.Children.Add(caption);
         return grid;
@@ -226,36 +242,26 @@ public sealed partial class SettingsPanel : UserControl
             Themes.Children.Add(b);
             _themes.Add(id,b);
         }
-        foreach (var scheme in ThemeScheme.All)
+        void AddScheme(string id, string name, string info, Action choose)
         {
-            var accentName = Palette.Choices.First(c => c.Id == scheme.Accent).Name;
-            string info = $"{scheme.Name} · {accentName} · 交替行{Appearance.Contrasts[scheme.RowContrast]}";
-            var b = Choice(info, scheme.Name, () => Change(Draft.WithScheme(scheme.Id)));
+            var b = Choice(name, name, choose);
             ToolTipService.SetToolTip(b, info);
-            Grid.SetRow(b, Schemes.Children.Count / 4);
-            Grid.SetColumn(b, Schemes.Children.Count % 4);
+            Grid.SetRow(b, Schemes.Children.Count / Schemes.ColumnDefinitions.Count);
+            Grid.SetColumn(b, Schemes.Children.Count % Schemes.ColumnDefinitions.Count);
             Schemes.Children.Add(b);
-            _schemes.Add(scheme.Id, b);
+            _schemes.Add(id, b);
         }
+        foreach (var scheme in ThemeScheme.All)
+            AddScheme(scheme.Id, scheme.Name, $"{scheme.Name} · 交替行{Appearance.Contrasts[scheme.RowContrast]}",
+                () => Change(Draft.WithScheme(scheme.Id)));
+        AddScheme("System", "系统色", "跟随 Windows 强调色生成配色", () => Change(Draft.WithScheme("System")));
+        AddScheme("Custom", "自定义", "使用选色器或输入 #RRGGBB", () => ShowColorEditor(Draft.CustomColor));
         foreach (var level in Enumerable.Range(0, Appearance.Contrasts.Length))
         {
             string name = Appearance.Contrasts[level];
             var b = Segment("交替行对比度" + name, name, 64, () => Change(Draft with { RowContrast = level }));
             ContrastChoices.Children.Add(b);
             _contrasts.Add(b);
-        }
-        foreach (var (id, name, _, _) in Palette.Choices)
-        {
-            var dot = new Border { CornerRadius = new(12), Width = 24, Height = 24,
-                Child = new FontIcon { Glyph = "\uE73E", FontSize = 13 } };
-            var b = Choice(name, dot, () => Change(Draft with { Accent = id }));
-            b.Width = b.Height = 34;
-            b.CornerRadius = new(17);
-            b.HorizontalAlignment = HorizontalAlignment.Center;
-            ToolTipService.SetToolTip(b, name);
-            Grid.SetColumn(b, Swatches.Children.Count);
-            Swatches.Children.Add(b);
-            _swatches.Add(id,b);
         }
         foreach (var (id, name) in Appearance.Densities)
         {
@@ -280,20 +286,26 @@ public sealed partial class SettingsPanel : UserControl
     void Change(Appearance value, bool preview = true)
     {
         if (preview && value == Draft) return;
+        var previous = Draft;
         Draft = value;
         if (preview) _preview(value);
         _refreshing = true;
         try
         {
+            SearchHeightSlider.Value = SearchHeightInput.Value = value.SearchHeight;
+            if (preview && (previous with { SearchHeight = value.SearchHeight }) == value) return;
             IconPicker.SelectedIndex = Array.FindIndex(Appearance.Icons, t => t.Id == value.IconStyle);
             Highlight.IsChecked = value.Highlight;
             CategoryIcons.IsChecked = value.CategoryIcons;
             HeightHint.Text = $"{value.RowHeight} px";
             IconSample.Visibility = value.IconStyle == "None" ? Visibility.Collapsed : Visibility.Visible;
-            foreach (var (slot, name, folder) in _examples)
+            if (!preview || value.IconStyle != previous.IconStyle || value.IconSize != previous.IconSize)
             {
-                slot.Width = slot.Height = value.IconSize;
-                ShellIcons.Set(slot, name, folder, value.IconStyle);
+                foreach (var (slot, name, folder) in _examples)
+                {
+                    slot.Width = slot.Height = value.IconSize;
+                    ShellIcons.Set(slot, name, folder, value.IconStyle);
+                }
             }
             if (!preview) RefreshPalette();
         }
@@ -311,31 +323,29 @@ public sealed partial class SettingsPanel : UserControl
             AutomationProperties.SetItemStatus(button, active ? "已选择" : "");
         }
         foreach (var (id, b) in _themes) Mark(b, Draft.Theme == id);
-        var mode = (dark, _palette.HighContrast);
-        foreach (var scheme in ThemeScheme.All)
+        uint system = _palette.Seed("System");
+        void Paint(ThemeScheme scheme)
         {
             var b = _schemes[scheme.Id];
-            if (_previewMode != mode) b.Content = ThemePreview(scheme, dark);
-            Mark(b, Draft.Scheme == scheme.Id);
+            bool active = Draft.Scheme == scheme.Id;
+            int contrast = active ? Draft.RowContrast : scheme.RowContrast;
+            var mode = (dark, _palette.HighContrast, scheme.Accent, contrast);
+            if (!_previews.TryGetValue(scheme.Id, out var last) || mode != last)
+            {
+                b.Content = ThemePreview(scheme, dark, contrast);
+                _previews[scheme.Id] = mode;
+            }
+            Mark(b, active);
         }
-        _previewMode = mode;
-        bool custom = Draft != Draft.WithScheme(Draft.Scheme);
-        AccentName.Text = Palette.Choices.First(t => t.Id == Draft.Accent).Name;
-        ResetColors.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
-        SchemeHint.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var scheme in ThemeScheme.All) Paint(scheme);
+        Paint(ThemeScheme.Generate(system) with { Id = "System", Name = "系统色" });
+        Paint(ThemeScheme.Generate(_palette.Seed(Draft.CustomColor)));
+        uint seed = _palette.Seed(Draft.Accent);
+        SeedLabel.Text = $"#{seed:X6}";
+        SeedSwatch.Background = new SolidColorBrush(Palette.Rgb(seed));
+        AutomationProperties.SetName(EditColor, $"编辑主题色 {SeedLabel.Text}");
         for (int i = 0; i < _contrasts.Count; i++) Mark(_contrasts[i], i == Draft.RowContrast);
         foreach (var (id, b) in _density) Mark(b, Draft.Density == id);
-        foreach (var (id, b) in _swatches)
-        {
-            bool active = Draft.Accent == id;
-            Mark(b, active);
-            if (!active) b.BorderBrush = _palette.Clear;
-            var dot = (Border)b.Content;
-            dot.Background = new SolidColorBrush(_palette.AccentFor(id,dark));
-            var glyph = (FontIcon)dot.Child;
-            glyph.Foreground = new SolidColorBrush(dark ? Colors.Black : Colors.White);
-            glyph.Glyph = active ? "\uE73E" : id == "System" ? "\uE770" : "";
-        }
     }
 
     enum Tab { Look, Index, Keys, Updates }
@@ -348,7 +358,6 @@ public sealed partial class SettingsPanel : UserControl
         if (KeysOptions.Visibility == Visibility.Visible) ResetKeys();
         else Change(new Appearance());
     }
-    void RestoreScheme(object sender, RoutedEventArgs e) => Change(Draft.WithScheme(Draft.Scheme));
     void SwitchTab(Tab tab)
     {
         if (_editing != null) EndEdit();

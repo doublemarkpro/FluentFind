@@ -129,10 +129,10 @@ public sealed partial class SettingsPanel
             StartupNote.Text = keep ? "登录 Windows 后在托盘运行，不弹出搜索窗口。" : "登录 Windows 后打开搜索窗口。";
             AutomationProperties.SetHelpText(StartAtLogin, StartupNote.Text);
         }
-        WakeNote.Text = _temporary ? "临时窗口不注册全局快捷键，也不会常驻托盘。" :
-            !keep ? "关闭窗口将退出程序，并释放全局快捷键。" :
-            KeysDraft.Enabled ? $"关闭后按 {KeysDraft.Global} 唤起搜索。右键托盘图标可退出。" :
-            "关闭后点击托盘图标恢复搜索。右键托盘图标可退出。";
+        WakeNote.Text = _temporary ? "按 Esc 最小化临时窗口。临时窗口不注册全局快捷键，也不会常驻托盘。" :
+            !keep ? "按 Esc 保留查询并最小化窗口。关闭窗口会退出程序并释放全局快捷键。" :
+            KeysDraft.Enabled ? $"按 Esc 或关闭窗口可收起到托盘，按 {KeysDraft.Global} 恢复搜索。右键托盘图标可退出。" :
+            "按 Esc 或关闭窗口可收起到托盘，点击托盘图标恢复搜索。右键托盘图标可退出。";
     }
 
     void CheckWake()

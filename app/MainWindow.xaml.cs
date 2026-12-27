@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     readonly TrayIcon _tray;
     ContentDialog? _settingsDialog;
     bool _inTray, _exiting, _pendingInput;
+    bool _composing, _imeCandidates;
     int? _backgroundCount;
     ShortcutMap _keys;
     readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(28) };
@@ -115,6 +116,10 @@ public sealed partial class MainWindow : Window
             if (_dirty && !_busy && !_debounce.IsEnabled && !_scrollDelay.IsEnabled && !_dialog &&
                 Environment.TickCount64 - _lastQuery > (_ntfs ? 240 : 1300)) Query(true);
         };
+        Search.TextCompositionStarted += (_, _) => _composing = true;
+        Search.TextCompositionEnded += (_, _) => _composing = _imeCandidates = false;
+        Search.CandidateWindowBoundsChanged += (_, e) => _imeCandidates = e.Bounds.Width > 0 && e.Bounds.Height > 0;
+        // Tunnel before TextBox consumes Esc. Leave IME and popup input alone.
         Root.PreviewKeyDown += OnKey;
         ResizeName.DragCompleted += (_,_) => SavePreferences();
         Root.Loaded += OnRootLoaded;
@@ -194,12 +199,19 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    void WindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    void WindowClosing(AppWindow sender, AppWindowClosingEventArgs args) => BackgroundSearch(args);
+
+    void BackgroundSearch(AppWindowClosingEventArgs? closing = null)
     {
-        if (_closed || _exiting || _tray.EndingSession || !_started || !_prefs.TrayEnabled) return;
-        // Never hide the last window if the shell has no way to bring it back.
-        if (!_tray.Ensure(_shortcut.Active?.ToString())) return;
-        args.Cancel = true;
+        if (_closed || _exiting || _tray.EndingSession || !_started) return;
+        if (!_prefs.TrayEnabled || !_tray.Ensure(_shortcut.Active?.ToString()))
+        {
+            // Closing can exit. Esc must always leave a way back to the search.
+            if (closing == null && AppWindow.Presenter is OverlappedPresenter presenter)
+                presenter.Minimize();
+            return;
+        }
+        if (closing != null) closing.Cancel = true;
         if (_inTray) return;
         _inTray = true;
         _settingsDialog?.Hide();
@@ -208,7 +220,7 @@ public sealed partial class MainWindow : Window
         _scrollDelay.Stop();
         _resync.Stop();
         Busy.IsActive = false;
-        sender.Hide();
+        AppWindow.Hide();
     }
 
     SettingsPanel? _settingsPanel;
@@ -224,7 +236,7 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(HelpButton, $"搜索语法与快捷键 ({_keys[ShortcutAction.Help]})");
         ToolTipService.SetToolTip(SettingsButton, $"设置 ({_keys[ShortcutAction.Settings]})");
         ToolTipService.SetToolTip(RefreshButton, $"刷新结果 ({_keys[ShortcutAction.Refresh]})");
-        HelpKeys.Text = $"{_keys[ShortcutAction.Focus]} 聚焦搜索框　·　Esc 清空搜索\n" +
+        HelpKeys.Text = $"{_keys[ShortcutAction.Focus]} 聚焦搜索框　·　{KeyChord.Escape} 收起窗口并保留查询\n" +
             $"Enter 打开　·　{_keys[ShortcutAction.Locate]} 打开所在位置\n" +
             $"Ctrl+C 复制项目　·　{_keys[ShortcutAction.CopyPath]} 复制路径\n" +
             $"Ctrl+Home / End 首尾跳转　·　{_keys[ShortcutAction.Refresh]} 刷新结果\n" +
@@ -455,7 +467,11 @@ public sealed partial class MainWindow : Window
         _debounce.Start();
     }
     void InputFocused(object sender, RoutedEventArgs e) => FocusLine.Visibility = Visibility.Visible;
-    void InputBlurred(object sender, RoutedEventArgs e) => FocusLine.Visibility = Visibility.Collapsed;
+    void InputBlurred(object sender, RoutedEventArgs e)
+    {
+        _composing = _imeCandidates = false;
+        FocusLine.Visibility = Visibility.Collapsed;
+    }
     void OptionClicked(object sender, RoutedEventArgs e)
     {
         _prefs.Pinyin = On(PinyinSwitch);

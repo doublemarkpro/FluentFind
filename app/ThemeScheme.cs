@@ -38,4 +38,74 @@ internal sealed record ThemeScheme(string Id, string Name, string Accent, int Ro
 
     public static ThemeScheme Find(string? id) => Array.Find(All, s => s.Id == id) ?? All[0];
     public Surfaces For(bool dark) => dark ? Dark : Light;
+
+    static uint Pack(double r, double g, double b) =>
+        (uint)Math.Round(r) << 16 | (uint)Math.Round(g) << 8 | (uint)Math.Round(b);
+
+    // Transfer the hue to a new neutral level. Limit each channel's offset
+    // to the tint amount, without amplifying small differences in near-grays.
+    readonly struct Tint
+    {
+        readonly double _r, _g, _b;
+
+        public Tint(uint rgb)
+        {
+            int r = (byte)(rgb >> 16), g = (byte)(rgb >> 8), b = (byte)rgb;
+            double center = .2126 * r + .7152 * g + .0722 * b;
+            double span = Math.Max(96, Math.Max(Math.Max(r, Math.Max(g, b)) - center, center - Math.Min(r, Math.Min(g, b))));
+            _r = (r - center) / span;
+            _g = (g - center) / span;
+            _b = (b - center) / span;
+        }
+
+        public uint At(int level, int amount) =>
+            Pack(level + _r * amount, level + _g * amount, level + _b * amount);
+
+        public uint Alternate(bool dark) => dark ? At(59, 24) : At(223, 28);
+    }
+
+    public static ThemeScheme Generate(uint rgb)
+    {
+        rgb &= 0xFFFFFF;
+        var tint = new Tint(rgb);
+        return new("Custom", "自定义", $"#{rgb:X6}", 2,
+            new(tint.At(231, 22), tint.At(252, 3), tint.At(237, 16), tint.At(250, 5),
+                tint.Alternate(false), tint.At(38, 20), tint.At(80, 18)),
+            new(tint.At(31, 17), tint.At(52, 24), tint.At(42, 20), tint.At(34, 16),
+                tint.Alternate(true), tint.At(241, 14), tint.At(201, 21)));
+    }
+
+    static double Luminance(uint rgb)
+    {
+        static double Linear(double c) => c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+        return .2126 * Linear((byte)(rgb >> 16) / 255d) + .7152 * Linear((byte)(rgb >> 8) / 255d) +
+            .0722 * Linear((byte)rgb / 255d);
+    }
+
+    public static uint AccentFor(uint rgb, bool dark)
+    {
+        rgb &= 0xFFFFFF;
+        // Every channel of Alternate is darker (light mode) or lighter
+        // (dark mode) than the other generated surfaces. Test that endpoint.
+        double background = Luminance(new Tint(rgb).Alternate(dark)) + .05;
+        bool Readable(uint color) => dark ? Luminance(color) + .05 >= 4.5 * background
+                                          : (Luminance(color) + .05) * 4.5 <= background;
+        if (Readable(rgb)) return rgb;
+
+        // Find the smallest blend toward black or white that reaches 4.5:1
+        // after rounding to displayable sRGB bytes.
+        uint Blend(int step)
+        {
+            double Channel(byte c) => c + ((dark ? 255 : 0) - c) * step / 255d;
+            return Pack(Channel((byte)(rgb >> 16)), Channel((byte)(rgb >> 8)), Channel((byte)rgb));
+        }
+        int low = 1, high = 255;
+        while (low < high)
+        {
+            int mid = (low + high) / 2;
+            if (Readable(Blend(mid))) high = mid;
+            else low = mid + 1;
+        }
+        return Blend(low);
+    }
 }

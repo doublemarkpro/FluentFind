@@ -48,6 +48,9 @@ public sealed partial class MainWindow
             if (!_colors.HighContrast)
             {
                 foreach (string key in new[] { "AccentButtonBackground", "CheckBoxCheckBackgroundFillChecked",
+                    "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
+                    "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
+                    "TextControlBorderBrushFocused",
                     "AccentFillColorDefaultBrush", "CheckBoxCheckBackgroundFillCheckedPointerOver", "AccentButtonBackgroundPointerOver",
                     "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
                     "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver",

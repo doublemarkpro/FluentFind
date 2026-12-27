@@ -6,6 +6,8 @@ namespace FluentFind;
 internal readonly record struct KeyChord(uint Modifiers, uint Key)
 {
     public const uint Alt = 1, Ctrl = 2, Shift = 4, Win = 8;
+    // Fixed window command, deliberately outside the editable key list.
+    public static readonly KeyChord Escape = new(0, 0x1B);
     public static readonly Dictionary<uint, string> Keys = BuildKeys();
 
     static Dictionary<uint, string> BuildKeys()
@@ -25,11 +27,12 @@ internal readonly record struct KeyChord(uint Modifiers, uint Key)
 
     public override string ToString() =>
         ((Modifiers & Ctrl) != 0 ? "Ctrl+" : "") + ((Modifiers & Alt) != 0 ? "Alt+" : "") +
-        ((Modifiers & Shift) != 0 ? "Shift+" : "") + Keys.GetValueOrDefault(Key, "?");
+        ((Modifiers & Shift) != 0 ? "Shift+" : "") + (Key == Escape.Key ? "Esc" : Keys.GetValueOrDefault(Key, "?"));
 
     public string? InvalidReason()
     {
         if ((Modifiers & ~(Ctrl | Alt | Shift)) != 0) return "Win 键组合由系统使用，请换一个组合。";
+        if (Key == Escape.Key) return "Esc 已用于收起搜索窗口或取消操作，请换一个组合。";
         if (!Keys.ContainsKey(Key)) return "请选择字母、数字、功能键、标点、空格或 Enter。";
         if (Key == 0x7B || (Modifiers == Alt && Key is 0x73 or 32))
             return $"{this} 是系统保留快捷键，请换一个组合。";

@@ -2,6 +2,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System.Globalization;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 
@@ -9,10 +10,12 @@ namespace FluentFind;
 
 // The dialog edits an immutable draft. Closing the window mid-preview must
 // never persist an unsaved choice or change the disk/shortcut configuration.
-internal sealed record Appearance(string Theme = "Default", string Accent = "Blue",
+internal sealed record Appearance(string Theme = "Default",
     string IconStyle = "System", string Density = "Standard", bool Highlight = true,
-    int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic")
+    int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic",
+    string CustomColor = "#0067B9", int SearchHeight = Appearance.DefaultSearchHeight)
 {
+    public const int MinSearchHeight = 32, DefaultSearchHeight = 45, MaxSearchHeight = 72;
     public static readonly (string Id, string Name)[] Themes =
         [("Default", "跟随系统"), ("Light", "浅色"), ("Dark", "深色")];
     public static readonly (string Id, string Name)[] Densities =
@@ -24,28 +27,59 @@ internal sealed record Appearance(string Theme = "Default", string Accent = "Blu
     public int RowHeight => Density switch { "Compact" => 26, "Roomy" => 40, _ => 32 };
     public int IconSize => Density switch { "Compact" => 16, "Roomy" => 22, _ => 18 };
 
+    // A single selection drives the window, input, list and accent. Keep the
+    // last custom seed even when another preset is currently selected.
+    public string Accent => Scheme switch
+    {
+        "Custom" => CustomColor, "System" => "System", _ => ThemeScheme.Find(Scheme).Accent
+    };
+    public static string? NormalizeColor(string? value)
+    {
+        var hex = value.AsSpan().Trim();
+        if (hex.StartsWith("#")) hex = hex[1..];
+        return hex.Length == 6 && uint.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint rgb)
+            ? $"#{rgb:X6}" : null;
+    }
+    public Appearance WithColor(string hex)
+    {
+        string color = NormalizeColor(hex) ?? throw new ArgumentException("需要六位十六进制颜色。", nameof(hex));
+        return this with { Scheme = "Custom", CustomColor = color, RowContrast = Scheme == "Custom" ? RowContrast : 2 };
+    }
     public Appearance WithScheme(string id)
     {
+        if (id is "Custom" or "System") return this with { Scheme = id, RowContrast = 2 };
         var scheme = ThemeScheme.Find(id);
-        return this with { Scheme = scheme.Id, Accent = scheme.Accent, RowContrast = scheme.RowContrast };
+        return this with { Scheme = scheme.Id, RowContrast = scheme.RowContrast };
     }
 
     public static Appearance Load(Preferences p)
     {
-        var scheme = ThemeScheme.Find(p.Scheme);
-        int contrast = p.RowContrast ?? (p.Stripe ? 1 : scheme.RowContrast);
+        var color = NormalizeColor(p.CustomColor);
+        // Older versions stored the theme and accent independently. Preserve
+        // the chosen accent by selecting its corresponding unified preset.
+        string scheme = p.Scheme switch
+        {
+            "Custom" => color == null ? "Classic" : "Custom",
+            "System" => "System",
+            _ when p.Accent == "System" => "System",
+            _ => Array.Find(ThemeScheme.All, s => s.Accent == p.Accent)?.Id ?? ThemeScheme.Find(p.Scheme).Id
+        };
+        int defaultContrast = scheme is "System" or "Custom" ? 2 : ThemeScheme.Find(scheme).RowContrast;
+        int contrast = p.RowContrast ?? (p.Stripe ? 1 : defaultContrast);
         return new(
             Themes.Any(t => t.Id == p.Theme) ? p.Theme : "Default",
-            Palette.Choices.Any(t => t.Id == p.Accent) ? p.Accent : scheme.Accent,
             Icons.Any(t => t.Id == p.IconStyle) ? p.IconStyle : "System",
             Densities.Any(t => t.Id == p.Density) ? p.Density! : p.Compact ? "Compact" : "Standard",
-            p.Highlight, contrast is >= 0 and <= 3 ? contrast : scheme.RowContrast, p.CategoryIcons, scheme.Id);
+            p.Highlight, contrast is >= 0 and <= 3 ? contrast : defaultContrast, p.CategoryIcons, scheme,
+            color ?? "#0067B9", p.SearchHeight is >= MinSearchHeight and <= MaxSearchHeight ? p.SearchHeight : DefaultSearchHeight);
     }
 
     public void Store(Preferences p)
     {
         p.Theme = Theme;
         p.Accent = Accent;
+        p.CustomColor = CustomColor;
+        p.SearchHeight = SearchHeight;
         p.Density = Density;
         p.Compact = Density == "Compact";
         p.IconStyle = IconStyle;
@@ -115,11 +149,22 @@ internal sealed class Palette
         }
         return endpoint;
     }
+    public static uint ToRgb(Color color) => (uint)(color.R << 16 | color.G << 8 | color.B);
+
+    public uint Seed(string id)
+    {
+        if (id == "System") return ToRgb(SystemColors.GetColorValue(UIColorType.Accent));
+        if (id.StartsWith('#')) return uint.Parse(id.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return Choices.First(c => c.Id == id).Light;
+    }
+
+    public ThemeScheme Resolve(Appearance style) => style.Scheme is "System" or "Custom"
+        ? ThemeScheme.Generate(Seed(style.Accent)) : ThemeScheme.Find(style.Scheme);
+
     public Color AccentFor(string id, bool dark)
     {
         if (HighContrast) return SystemColors.UIElementColor(UIElementType.WindowText);
-        if (id == "System")
-            return SystemColors.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
+        if (id == "System" || id.StartsWith('#')) return Rgb(ThemeScheme.AccentFor(Seed(id), dark));
         var swatch = Choices.First(c => c.Id == id);
         return Rgb(dark ? swatch.Dark : swatch.Light);
     }
@@ -142,9 +187,8 @@ internal sealed class Palette
             Legible(Rgb(surface.Detail), worst, dark), Legible(accent, worst, dark));
     }
 
-    public void Update(Appearance style, bool dark)
+    public void Update(Appearance style, ThemeScheme scheme, bool dark)
     {
-        var scheme = ThemeScheme.Find(style.Scheme);
         var surface = scheme.For(dark);
         var accent = AccentFor(style.Accent, dark);
         Accent.Color = accent;
@@ -180,7 +224,13 @@ public sealed partial class MainWindow
 
     void ApplyAppearance(Appearance style)
     {
+        var before = _appearance;
         _appearance = style;
+        SearchFrame.Height = style.SearchHeight;
+        Search.Padding = new Thickness(0, (style.SearchHeight - 24) / 2, 6, 0);
+        // Changing height triggers ViewportChanged. No need to rebuild
+        // swatches or re-bind file icons on every tick of the slider.
+        if (_started && (before with { SearchHeight = style.SearchHeight }) == style) return;
         Root.RequestedTheme = style.Theme switch {
             "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default
         };
@@ -195,13 +245,16 @@ public sealed partial class MainWindow
         AppWindow.TitleBar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
         AppWindow.TitleBar.ButtonHoverForegroundColor = dark ? Colors.White : Colors.Black;
         AppWindow.TitleBar.ButtonHoverBackgroundColor = Palette.Tint(dark ? Colors.White : Colors.Black, 24);
-        _colors.Update(_appearance, dark);
+        var scheme = _colors.Resolve(_appearance);
+        _colors.Update(_appearance, scheme, dark);
         FrameTint.Background = _colors.Frame;
         SearchSymbol.Foreground = FocusLine.Background = _colors.Accent;
+        // WinUI uses white text for selections in either appearance mode.
+        if (_colors.HighContrast) Search.ClearValue(TextBox.SelectionHighlightColorProperty);
+        else Search.SelectionHighlightColor = new SolidColorBrush(_colors.AccentFor(_appearance.Accent, false));
         StyleCategories();
         // Update shared resources in place so already-realized ToggleButton
         // visual states repaint even when the light/dark mode hasn't changed.
-        var scheme = ThemeScheme.Find(_appearance.Scheme);
         foreach (string key in new[] { "Light", "Default" })
         {
             var resources = (ResourceDictionary)Root.Resources.ThemeDictionaries[key];

@@ -12,7 +12,8 @@ $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Assembly
 $preferences = $assembly.GetType('FluentFind.Preferences', $true)
 $mapType = $assembly.GetType('FluentFind.ShortcutMap', $true)
 $action = $assembly.GetType('FluentFind.ShortcutAction', $true)
-$constructor = $assembly.GetType('FluentFind.KeyChord', $true).GetConstructor([type[]]@([uint32], [uint32]))
+$chordType = $assembly.GetType('FluentFind.KeyChord', $true)
+$constructor = $chordType.GetConstructor([type[]]@([uint32], [uint32]))
 $options = [JsonSerializerOptions]::new()
 
 function New-ShortcutChord([uint32]$Modifiers, [uint32]$Key) {
@@ -47,6 +48,7 @@ function Assert-ShortcutRoundTrip($Map, $Expected, [bool]$Enabled) {
     if ($read.Shortcut -ne $Enabled -or $read.Scheme -cne 'Lilac' -or $read.Theme -cne 'Dark' -or
         $read.RowContrast -ne 3 -or $read.Pinyin -or !$read.Ntfs -or $read.Ratio -ne 0.51 -or
         ($read.Roots -join '|') -cne 'C:\|E:\') { throw 'Storing shortcuts changed preferences' }
+    if (@($read.Shortcuts.EnumerateObject()).Count -ne $Expected.Count) { throw 'Unexpected persisted shortcut' }
     foreach ($id in $Expected.Keys) {
         $saved = $read.Shortcuts.GetProperty($id)
         if ($saved.GetProperty('Modifiers').GetUInt32() -ne $Expected[$id].Modifiers -or
@@ -69,6 +71,18 @@ if ($mapType::Commands.Count -ne $defaults.Count -or
 Assert-ShortcutRoundTrip ($mapType::Load((ConvertFrom-ShortcutFixture '{}'))) $defaults $false
 $map = $mapType::Load((ConvertFrom-ShortcutFixture '{"Shortcut":true}'))
 Assert-ShortcutRoundTrip $map $defaults $true
+
+# Esc stays local and fixed, independent of the saved command list and wake key.
+$escape = New-ShortcutChord 0 27
+if (!$chordType::Escape.Equals($escape) -or $escape.ToString() -cne 'Esc' -or
+    $chordType::Keys.ContainsKey([uint32]27)) { throw 'Esc must be reserved outside the key picker' }
+foreach ($mods in 0..15) {
+    $candidate = New-ShortcutChord $mods 27
+    if (!$candidate.InvalidReason() -or $null -ne $map.Match($candidate) -or
+        !$map.Conflict($action::Wake, $candidate) -or !$map.Conflict($action::Focus, $candidate)) {
+        throw "Esc with modifier mask $mods interfered with an editable command"
+    }
+}
 
 # Existing hotkey preferences opt in by default. An explicit tray choice
 # survives shortcut edits, and --root windows never create a tray icon.

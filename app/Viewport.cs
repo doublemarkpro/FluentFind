@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.System;
@@ -242,19 +243,24 @@ public sealed partial class MainWindow
 
     void OnKey(object sender, KeyRoutedEventArgs e)
     {
-        if (_dialog) return;
+        if (_dialog || _closed || _exiting || _inTray) return;
         var chord = ReadChord(e.Key);
+        if (chord == KeyChord.Escape)
+        {
+            if (_composing || _imeCandidates || Root.XamlRoot is not { } root ||
+                VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(p => p.IsOpen && p.Child is not ToolTip)) return;
+            e.Handled = true;
+            // Holding Esc after dismissing a dialog or an IME candidate is
+            // still the same keystroke. Wait for a fresh press to hide.
+            if (!e.KeyStatus.WasKeyDown) BackgroundSearch();
+            return;
+        }
         var action = _keys.Match(chord);
         bool plain = chord.Modifiers == 0, ctrl = chord.Modifiers == KeyChord.Ctrl;
         bool inSearch = Search.FocusState != FocusState.Unfocused;
         if (action == ShortcutAction.Focus || (ctrl && e.Key == VirtualKey.L))
         {
             Search.Focus(FocusState.Programmatic); Search.SelectAll();
-        }
-        else if (plain && e.Key==VirtualKey.Escape)
-        {
-            if (Notice.IsOpen) Notice.IsOpen=false;
-            else { Search.Text=""; Search.Focus(FocusState.Programmatic); }
         }
         else if (action == ShortcutAction.Settings) OpenSettings(false);
         else if (action == ShortcutAction.Help) HelpFlyout.ShowAt(HelpButton);

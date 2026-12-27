@@ -109,7 +109,9 @@ internal sealed class Preferences
     public bool Compact { get; set; }
     public string? Density { get; set; }
     public string IconStyle { get; set; } = "System";
-    public string Accent { get; set; } = "Blue";
+    public string? Accent { get; set; }
+    public string? CustomColor { get; set; }
+    public int SearchHeight { get; set; } = Appearance.DefaultSearchHeight;
     public bool Highlight { get; set; } = true;
     public bool Stripe { get; set; }
     public int? RowContrast { get; set; }
