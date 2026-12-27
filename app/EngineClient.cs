@@ -117,6 +117,7 @@ internal sealed class Preferences
     public bool CategoryIcons { get; set; } = true;
     public bool Ntfs { get; set; }
     public bool Shortcut { get; set; }
+    public JsonElement? Shortcuts { get; set; }
     public string Theme { get; set; } = "Default";
     public double Ratio { get; set; } = 0.43;
     public string[] Roots { get; set; } = [];

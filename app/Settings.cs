@@ -48,8 +48,12 @@ public sealed partial class MainWindow
             {
                 foreach (string key in new[] { "AccentButtonBackground", "CheckBoxCheckBackgroundFillChecked",
                     "AccentFillColorDefaultBrush", "CheckBoxCheckBackgroundFillCheckedPointerOver", "AccentButtonBackgroundPointerOver",
-                    "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver" })
+                    "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
+                    "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver",
+                    "ToggleButtonBorderBrushChecked", "ToggleButtonBorderBrushCheckedPointerOver" })
                     dialog.Resources[key] = _colors.Accent;
+                dialog.Resources["ToggleButtonBackgroundChecked"] = _colors.Selection;
+                dialog.Resources["ToggleButtonBackgroundCheckedPointerOver"] = _colors.Selection;
             }
             async Task<string?> Pick()
             {
@@ -66,17 +70,21 @@ public sealed partial class MainWindow
             double PanelHeight() => Math.Clamp(Root.ActualHeight - 202, 140, 502);
             void ResizePanel(object sender, SizeChangedEventArgs args) => panel.Height = PanelHeight();
             panel.Height = PanelHeight();
-            panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index);
-            dialog.PrimaryButtonClick += (_,args) => args.Cancel = panel.IndexEdited && !panel.ValidIndex();
-            dialog.SecondaryButtonClick += (_,args) => args.Cancel = !panel.ValidIndex();
+            panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index, _shortcut);
+            bool Validate(bool rebuild) => (!(rebuild || panel.IndexEdited) || panel.ValidIndex()) &&
+                panel.ApplyKeys(_keys);
+            dialog.PrimaryButtonClick += (_,args) => args.Cancel = !Validate(false);
+            dialog.SecondaryButtonClick += (_,args) => args.Cancel = !Validate(true);
             Root.SizeChanged += ResizePanel;
             PaletteChanged += SyncTheme;
+            _settingsPanel = panel;
             ContentDialogResult result;
             try { result = await dialog.ShowAsync(); }
             finally
             {
                 PaletteChanged -= SyncTheme;
                 Root.SizeChanged -= ResizePanel;
+                _settingsPanel = null;
                 panel.CancelIconRequests();
             }
             if (result == ContentDialogResult.None || _closed) return;
@@ -90,13 +98,16 @@ public sealed partial class MainWindow
                 _prefs.Ntfs = panel.EnableFast;
             }
             panel.Draft.Store(_prefs);
+            _keys = panel.KeysDraft;
+            _keys.Store(_prefs);
+            UpdateShortcutHints();
+            if (_shortcutNotice != null && _keys.Global == _shortcut.Active)
+            {
+                if (Notice.Message == _shortcutNotice) Notice.IsOpen = false;
+                _shortcutNotice = null;
+            }
             committed = true;
             if (changed || rebuild) BeginScan(rebuild);
-            if (!_prefs.Temporary && _prefs.Shortcut != panel.EnableShortcut)
-            {
-                _prefs.Shortcut = panel.EnableShortcut;
-                ConfigureShortcut();
-            }
             SavePreferences();
         }
         catch (Exception ex) { App.Log(ex); Notify("无法应用设置　" + ex.Message); }

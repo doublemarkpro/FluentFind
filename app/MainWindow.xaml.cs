@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     const int PageSize = 160;
     readonly Preferences _prefs = Preferences.Load();
     readonly SearchShortcut _shortcut;
+    ShortcutMap _keys;
     readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(28) };
     readonly DispatcherTimer _scrollDelay = new() { Interval = TimeSpan.FromMilliseconds(25) };
     readonly DispatcherTimer _resync = new() { Interval = TimeSpan.FromMilliseconds(240) };
@@ -33,6 +34,7 @@ public sealed partial class MainWindow : Window
     bool _desc, _started, _scan = true, _busy, _dirty, _changingScroll, _dialog, _closed, _measure;
     string? _error;
     string? _rebuildNotice;
+    string? _shortcutNotice;
     string? _selectedPath;
     string _mode = "目录";
     bool _ntfs;
@@ -48,7 +50,9 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _shortcut = new SearchShortcut(WindowNative.GetWindowHandle(this), () => DispatcherQueue.TryEnqueue(ShowSearch));
+        _keys = ShortcutMap.Load(_prefs);
+        _shortcut = new SearchShortcut(WindowNative.GetWindowHandle(this), () => DispatcherQueue.TryEnqueue(ShortcutPressed));
+        UpdateShortcutHints();
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragArea);
@@ -113,7 +117,11 @@ public sealed partial class MainWindow : Window
             };
             Search.Focus(FocusState.Programmatic);
             Connect();
-            if (!_prefs.Temporary) ConfigureShortcut();
+            if (!_prefs.Temporary && _shortcut.Apply(_keys.Global) is string warning)
+            {
+                _shortcutNotice = warning + " 可在设置的“快捷键”页更改或重试。";
+                Notify(_shortcutNotice);
+            }
             _resync.Start();
         };
         Closed += (_,_) =>
@@ -126,14 +134,23 @@ public sealed partial class MainWindow : Window
             _prefs.Save();
         };
     }
-    void ConfigureShortcut()
+    SettingsPanel? _settingsPanel;
+    void ShortcutPressed()
     {
-        if (!_prefs.Shortcut) _shortcut.Dispose();
-        else if (!_shortcut.Enable())
-        {
-            _prefs.Shortcut = false;
-            Notify("无法启用 Ctrl+Alt+空格，可能已被其他应用占用。");
-        }
+        if (_closed) return;
+        if (_settingsPanel is { } panel && _shortcut.Active is { } active && panel.RecordActive(active)) return;
+        ShowSearch();
+    }
+    void UpdateShortcutHints()
+    {
+        ToolTipService.SetToolTip(HelpButton, $"搜索语法与快捷键 ({_keys[ShortcutAction.Help]})");
+        ToolTipService.SetToolTip(SettingsButton, $"设置 ({_keys[ShortcutAction.Settings]})");
+        ToolTipService.SetToolTip(RefreshButton, $"刷新结果 ({_keys[ShortcutAction.Refresh]})");
+        HelpKeys.Text = $"{_keys[ShortcutAction.Focus]} 聚焦搜索框　·　Esc 清空搜索\n" +
+            $"Enter 打开　·　{_keys[ShortcutAction.Locate]} 打开所在位置\n" +
+            $"Ctrl+C 复制项目　·　{_keys[ShortcutAction.CopyPath]} 复制路径\n" +
+            $"Ctrl+Home / End 首尾跳转　·　{_keys[ShortcutAction.Refresh]} 刷新结果\n" +
+            $"{_keys[ShortcutAction.Settings]} 打开设置　·　{_keys[ShortcutAction.Help]} 帮助";
     }
     internal void ShowSearch()
     {
@@ -141,6 +158,7 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         Activate();
+        if (_dialog) return;
         Search.Focus(FocusState.Programmatic);
         Search.SelectAll();
     }

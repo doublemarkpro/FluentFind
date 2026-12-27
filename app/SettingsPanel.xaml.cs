@@ -22,7 +22,6 @@ public sealed partial class SettingsPanel : UserControl
 
     internal Appearance Draft { get; private set; } = new();
     internal bool EnableFast => Fast.IsChecked == true;
-    internal bool EnableShortcut => Shortcut.IsChecked == true;
     internal string[] SelectedRoots()
     {
         var roots = _locations.Where(p => p.Value.IsChecked == true).Select(p => p.Key).ToArray();
@@ -34,7 +33,7 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel() => InitializeComponent();
 
     internal void Configure(ContentDialog dialog, Preferences prefs, Appearance initial, Palette palette,
-        Action<Appearance> preview, string[] drives, Func<Task<string?>> pick, bool index)
+        Action<Appearance> preview, string[] drives, Func<Task<string?>> pick, bool index, SearchShortcut shortcut)
     {
         _dialog = dialog;
         _palette = palette;
@@ -53,8 +52,7 @@ public sealed partial class SettingsPanel : UserControl
         Highlight.Click += (_,_) => Change(Draft with { Highlight = Highlight.IsChecked == true });
         CategoryIcons.Click += (_,_) => Change(Draft with { CategoryIcons = CategoryIcons.IsChecked == true });
         Fast.IsChecked = prefs.Ntfs;
-        Shortcut.IsChecked = prefs.Shortcut;
-        Shortcut.IsEnabled = !prefs.Temporary;
+        ConfigureKeys(prefs, shortcut);
         Fast.Click += (_,_) => { IndexEdited = true; ExplainMode(); };
         ExplainMode();
         foreach (var drive in drives)
@@ -71,7 +69,7 @@ public sealed partial class SettingsPanel : UserControl
             finally { AddFolder.IsEnabled = true; }
         };
         Change(initial, preview: false);
-        SwitchTab(index);
+        SwitchTab(index ? Tab.Index : Tab.Look);
     }
 
     void ExplainMode()
@@ -109,7 +107,7 @@ public sealed partial class SettingsPanel : UserControl
 
     void ShowError(string message)
     {
-        SwitchTab(true);
+        SwitchTab(Tab.Index);
         ErrorMessage.Text = message;
         ErrorMessage.Visibility = Visibility.Visible;
         DispatcherQueue.TryEnqueue(() => ErrorMessage.StartBringIntoView());
@@ -315,20 +313,34 @@ public sealed partial class SettingsPanel : UserControl
         }
     }
 
-    void ShowLook(object sender, RoutedEventArgs e) => SwitchTab(false);
-    void ShowIndex(object sender, RoutedEventArgs e) => SwitchTab(true);
-    void Restore(object sender, RoutedEventArgs e) => Change(new Appearance());
-    void RestoreScheme(object sender, RoutedEventArgs e) => Change(Draft.WithScheme(Draft.Scheme));
-    void SwitchTab(bool index)
+    enum Tab { Look, Index, Keys }
+    void ShowLook(object sender, RoutedEventArgs e) => SwitchTab(Tab.Look);
+    void ShowIndex(object sender, RoutedEventArgs e) => SwitchTab(Tab.Index);
+    void ShowKeys(object sender, RoutedEventArgs e) => SwitchTab(Tab.Keys);
+    void Restore(object sender, RoutedEventArgs e)
     {
-        Look.Visibility = RestoreButton.Visibility = index ? Visibility.Collapsed : Visibility.Visible;
-        IndexOptions.Visibility = index ? Visibility.Visible : Visibility.Collapsed;
-        _dialog.SecondaryButtonText = index ? "重建索引" : "";
-        Grid.SetColumn(TabLine, index ? 1 : 0);
-        LookTab.Foreground = index ? _palette.Ink : _palette.Accent;
-        IndexTab.Foreground = index ? _palette.Accent : _palette.Ink;
-        AutomationProperties.SetItemStatus(LookTab, index ? "" : "已选择");
-        AutomationProperties.SetItemStatus(IndexTab, index ? "已选择" : "");
+        if (KeysOptions.Visibility == Visibility.Visible) ResetKeys();
+        else Change(new Appearance());
+    }
+    void RestoreScheme(object sender, RoutedEventArgs e) => Change(Draft.WithScheme(Draft.Scheme));
+    void SwitchTab(Tab tab)
+    {
+        if (_editing != null) EndEdit();
+        void Select(Button button, StackPanel body, Tab target)
+        {
+            bool active = tab == target;
+            body.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            button.Foreground = active ? _palette.Accent : _palette.Ink;
+            AutomationProperties.SetItemStatus(button, active ? "已选择" : "");
+        }
+        Select(LookTab, Look, Tab.Look);
+        Select(IndexTab, IndexOptions, Tab.Index);
+        Select(KeysTab, KeysOptions, Tab.Keys);
+        RestoreButton.Visibility = tab == Tab.Index ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(RestoreButton, tab == Tab.Keys ? "恢复默认快捷键并关闭全局唤起" : "仅还原个性化选项");
+        _dialog.SecondaryButtonText = tab == Tab.Index ? "重建索引" : "";
+        Grid.SetColumn(TabLine, (int)tab);
+        if (tab == Tab.Keys) CheckWake();
         Body.ChangeView(null,0,null,true);
     }
 }

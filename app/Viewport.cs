@@ -232,36 +232,45 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { Notify("无法复制项目　"+ex.Message); }
     }
+    internal static KeyChord ReadChord(VirtualKey key)
+    {
+        static bool Held(VirtualKey k) => (InputKeyboardSource.GetKeyStateForCurrentThread(k) & CoreVirtualKeyStates.Down) != 0;
+        uint modifiers = (Held(VirtualKey.Control) ? KeyChord.Ctrl : 0) | (Held(VirtualKey.Menu) ? KeyChord.Alt : 0) |
+            (Held(VirtualKey.Shift) ? KeyChord.Shift : 0) | (Held(VirtualKey.LeftWindows) || Held(VirtualKey.RightWindows) ? KeyChord.Win : 0);
+        return new(modifiers, (uint)key);
+    }
+
     void OnKey(object sender, KeyRoutedEventArgs e)
     {
         if (_dialog) return;
-        bool Held(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(CoreVirtualKeyStates.Down);
-        bool ctrl = Held(VirtualKey.Control);
+        var chord = ReadChord(e.Key);
+        var action = _keys.Match(chord);
+        bool plain = chord.Modifiers == 0, ctrl = chord.Modifiers == KeyChord.Ctrl;
         bool inSearch = Search.FocusState != FocusState.Unfocused;
-        if (ctrl && e.Key is VirtualKey.F or VirtualKey.L)
+        if (action == ShortcutAction.Focus || (ctrl && e.Key == VirtualKey.L))
         {
             Search.Focus(FocusState.Programmatic); Search.SelectAll();
         }
-        else if (e.Key==VirtualKey.Escape)
+        else if (plain && e.Key==VirtualKey.Escape)
         {
             if (Notice.IsOpen) Notice.IsOpen=false;
             else { Search.Text=""; Search.Focus(FocusState.Programmatic); }
         }
-        else if (ctrl && (int)e.Key == 0xBC) SettingsClicked(SettingsButton, e);
-        else if (e.Key==VirtualKey.F1) HelpFlyout.ShowAt(HelpButton);
-        else if (e.Key==VirtualKey.F5) Query(true,true);
-        else if (e.Key==VirtualKey.Down) Select(_selected<0 ? _top : _selected+1);
-        else if (e.Key==VirtualKey.Up) Select(_selected<0 ? _top : _selected-1);
-        else if (e.Key==VirtualKey.PageDown) Select((_selected<0?_top:_selected)+_visible);
-        else if (e.Key==VirtualKey.PageUp) Select((_selected<0?_top:_selected)-_visible);
-        else if (e.Key==VirtualKey.Home && (ctrl || !inSearch)) Select(0);
-        else if (e.Key==VirtualKey.End && (ctrl || !inSearch)) Select(_total-1);
-        else if (e.Key==VirtualKey.Enter && (inSearch || _selected>=0))
+        else if (action == ShortcutAction.Settings) OpenSettings(false);
+        else if (action == ShortcutAction.Help) HelpFlyout.ShowAt(HelpButton);
+        else if (action == ShortcutAction.Refresh) Query(true,true);
+        else if (plain && e.Key==VirtualKey.Down) Select(_selected<0 ? _top : _selected+1);
+        else if (plain && e.Key==VirtualKey.Up) Select(_selected<0 ? _top : _selected-1);
+        else if (plain && e.Key==VirtualKey.PageDown) Select((_selected<0?_top:_selected)+_visible);
+        else if (plain && e.Key==VirtualKey.PageUp) Select((_selected<0?_top:_selected)-_visible);
+        else if (e.Key==VirtualKey.Home && (ctrl || (plain && !inSearch))) Select(0);
+        else if (e.Key==VirtualKey.End && (ctrl || (plain && !inSearch))) Select(_total-1);
+        else if ((plain && e.Key==VirtualKey.Enter || action == ShortcutAction.Locate) && (inSearch || _selected>=0))
         {
             if (_debounce.IsEnabled) Query(false);
-            else if (!_busy && GetItem(_selected<0?_top:_selected) is { } item) Open(item,ctrl);
+            else if (!_busy && GetItem(_selected<0?_top:_selected) is { } item) Open(item, action == ShortcutAction.Locate);
         }
-        else if (ctrl && e.Key==VirtualKey.C && Held(VirtualKey.Shift))
+        else if (action == ShortcutAction.CopyPath)
         {
             if (!ResultsPending && GetItem(_selected<0?_top:_selected) is { } item) CopyText(item.FullPath);
         }
