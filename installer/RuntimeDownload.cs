@@ -1,48 +1,72 @@
-// Standalone C# 5 helper for the Windows .NET Framework compiler.
+// C# 5, shared by the setup wizard and the offline verification harness.
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Net.Cache;
 using System.Security.Cryptography;
 using System.Threading;
-using System.Threading.Tasks;
-using System.Windows.Forms;
 
 internal static class RuntimeDownload
 {
-    sealed class Package
+    internal sealed class Package
     {
-        public string Label, Name, Url, Hash;
-        public int Size;
-    }
+        internal readonly string Kind, Label, Name, Arguments, Url, Hash;
+        internal readonly int Bit, Size;
 
-    static Package Find(string kind)
-    {
-        switch (kind)
+        internal Package(string kind, int bit, string label, string name, string arguments, int size, string url, string hash)
         {
-            case "vc": return new Package {
-                Label = "Microsoft Visual C++ 14.52 x64", Name = "vc_redist.x64.exe", Size = 18863152,
-                Url = "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe",
-                Hash = "7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835" };
-            case "dotnet": return new Package {
-                Label = "Microsoft .NET 11.0.1 x64", Name = "dotnet-11.exe", Size = 33044152,
-                Url = "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.exe",
-                Hash = "5F007D8943C9D330FB229468A91E89AAE7E56842772056FD01D306E8D52E60E6" };
-            case "winapp": return new Package {
-                Label = "Windows App Runtime 2.7.2 x64", Name = "WindowsAppRuntimeInstall-x64.exe", Size = 125485368,
-                Url = "https://download.microsoft.com/download/5ac018bb-e41f-46bc-a070-1d2b1672caf6/WindowsAppRuntimeInstall-x64.exe",
-                Hash = "868F590FB7C3D714F00DE4131B2C2B7108147FE3F52E4C6CB00A343918305F4F" };
-            default: return null;
+            Kind = kind;
+            Bit = bit;
+            Label = label;
+            Name = name;
+            Arguments = arguments;
+            Size = size;
+            Url = url;
+            Hash = hash;
         }
     }
 
-    // Keep a read lock across both checks. The path is data, never script text.
+    static readonly Package[] Packages = {
+        new Package("vc", 1, "Microsoft Visual C++ 14.52 x64", "vc_redist.x64.exe", "/install /passive /norestart", 18863152,
+            "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe",
+            "7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835"),
+        new Package("dotnet", 2, "Microsoft .NET 11.0.1 x64", "dotnet-11.exe", "/install /passive /norestart", 33044152,
+            "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.1/dotnet-runtime-11.0.1-win-x64.exe",
+            "5F007D8943C9D330FB229468A91E89AAE7E56842772056FD01D306E8D52E60E6"),
+        new Package("winapp", 4, "Windows App Runtime 2.7.2 x64", "WindowsAppRuntimeInstall-x64.exe", "--quiet", 125485368,
+            "https://download.microsoft.com/download/5ac018bb-e41f-46bc-a070-1d2b1672caf6/WindowsAppRuntimeInstall-x64.exe",
+            "868F590FB7C3D714F00DE4131B2C2B7108147FE3F52E4C6CB00A343918305F4F")
+    };
+
+    internal static Package Find(string kind)
+    {
+        return Array.Find(Packages, p => p.Kind == kind);
+    }
+
+    internal static IEnumerable<Package> Missing(int mask)
+    {
+        foreach (var package in Packages)
+            if ((mask & package.Bit) != 0) yield return package;
+    }
+
+    static FileStream OpenPackage(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("安装包路径包含链接，请重新下载。");
+        return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    }
+
     static bool Verify(Package package, string path, CancellationToken ct)
     {
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
-        using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var file = OpenPackage(path)) return Verify(package, file, ct);
+    }
+
+    // Keep a read lock across both checks. The path is data, never script text.
+    static bool Verify(Package package, FileStream file, CancellationToken ct)
+    {
         using (var sha = SHA256.Create())
         {
             if (file.Length != package.Size || BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "") != package.Hash)
@@ -55,7 +79,7 @@ internal static class RuntimeDownload
             var info = new ProcessStartInfo(Path.Combine(home, "powershell.exe"),
                 "-NoLogo -NoProfile -NonInteractive -Command \"" + script + "\"") {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home };
-            info.EnvironmentVariables["FF_VERIFY_FILE"] = path;
+            info.EnvironmentVariables["FF_VERIFY_FILE"] = file.Name;
             info.EnvironmentVariables["PSModulePath"] = Path.Combine(home, "Modules");
             using (var check = Process.Start(info))
             {
@@ -80,9 +104,9 @@ internal static class RuntimeDownload
         return Download(Find(kind), cancellation, null);
     }
 
-    static int Download(Package package, CancellationToken ct, IProgress<int> progress)
+    internal static int Download(Package package, CancellationToken ct, IProgress<int> progress)
     {
-        if (package == null) return 1;
+        if (package == null || Find(package.Kind) != package) return 1;
         string dest = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, package.Name);
         string temp = dest + "." + Guid.NewGuid().ToString("N") + ".partial.exe";
         bool owned = false;
@@ -143,48 +167,40 @@ internal static class RuntimeDownload
         }
     }
 
-    [STAThread]
-    static int Main(string[] args)
+    internal static int Install(Package package)
     {
-        var package = args.Length == 1 ? Find(args[0]) : null;
-        if (package == null) return 1;
-        Application.EnableVisualStyles();
-        int result = 1;
-        using (var source = new CancellationTokenSource())
-        using (var form = new Form { Text = "FluentFind 安装程序", ClientSize = new Size(436, 148),
-            StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false, ShowIcon = false, Font = SystemFonts.MessageBoxFont })
+        if (package == null || Find(package.Kind) != package)
+            throw new InvalidOperationException("无法识别选定的运行库。");
+        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, package.Name);
+        try
         {
-            var title = new Label { Left = 20, Top = 19, AutoSize = true, Text = "正在下载 " + package.Label };
-            var bar = new ProgressBar { Left = 20, Top = 50, Width = 396, Height = 17, Maximum = package.Size };
-            var detail = new Label { Left = 20, Top = 78, AutoSize = true };
-            var cancel = new Button { Left = 330, Top = 101, Width = 86, Height = 30, Text = "取消" };
-            form.Controls.AddRange(new Control[] { title, bar, detail, cancel });
-            form.CancelButton = cancel;
-            bool done = false;
-            cancel.Click += delegate { form.Close(); };
-            form.FormClosing += delegate(object sender, FormClosingEventArgs e) {
-                if (done) return;
-                e.Cancel = true;
-                cancel.Enabled = false;
-                title.Text = "正在取消…";
-                source.Cancel();
-            };
-            form.Shown += async delegate {
-                IProgress<int> progress = new Progress<int>(delegate(int count) {
-                    if (source.IsCancellationRequested || done) return;
-                    bar.Value = count;
-                    detail.Text = string.Format("{0:F1} / {1:F1} MiB    {2}%", count / 1048576.0,
-                        package.Size / 1048576.0, count * 100L / package.Size);
-                    if (count == package.Size) title.Text = "正在校验文件和 Microsoft 数字签名…";
-                });
-                progress.Report(0);
-                result = await Task.Run(() => Download(package, source.Token, progress));
-                done = true;
-                form.Close();
-            };
-            Application.Run(form);
+            // Keep the verified file locked through launch, including any UAC prompt.
+            using (var file = OpenPackage(path))
+            {
+                if (!Verify(package, file, CancellationToken.None))
+                    throw new InvalidDataException(package.Label + " 安装包校验失败，请重新下载。");
+                var info = new ProcessStartInfo(path, package.Arguments) {
+                    UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory };
+                using (var installer = Process.Start(info))
+                {
+                    if (installer == null) throw new InvalidOperationException("无法启动 " + package.Label + " 安装程序。");
+                    installer.WaitForExit();
+                    return installer.ExitCode;
+                }
+            }
         }
-        return result;
+        catch (Win32Exception ex)
+        {
+            if (ex.NativeErrorCode == 1223) throw new InvalidOperationException("已取消 " + package.Label + " 安装授权。", ex);
+            throw new InvalidOperationException("无法启动 " + package.Label + " 安装程序，请检查系统权限。", ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new InvalidOperationException("没有权限读取 " + package.Label + " 安装包。", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new InvalidOperationException("无法读取 " + package.Label + " 安装包，请重新下载。", ex);
+        }
     }
 }

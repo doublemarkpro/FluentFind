@@ -1,9 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 ManifestDPIAware true
-SetFont "Microsoft YaHei UI" 9
 SetCompressor lzma
-!include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
@@ -21,44 +19,76 @@ SetCompressor lzma
   !define MENU "$SMPROGRAMS"
   !define DESCRIPTION "FluentFind Setup"
   InstallDir "$LOCALAPPDATA\Programs\FluentFind"
+  Var MakeDesktop
 !endif
+; An explicit /D= must take priority so a conflicting path can be rejected.
+InstallDirRegKey HKCU "${APPKEY}" "InstallLocation"
+Var Probe
 
 Name "FluentFind"
 OutFile "${OUTPUT}"
-BrandingText "FluentFind ${VERSION}   ·   Windows x64"
+Icon "..\app\Assets\FluentFind.ico"
+UninstallIcon "..\app\Assets\FluentFind.ico"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "FileDescription" "${DESCRIPTION}"
 VIAddVersionKey "ProductName" "FluentFind"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "FluentFind contributors"
-!define MUI_ICON "..\app\Assets\FluentFind.ico"
-!define MUI_UNICON "..\app\Assets\FluentFind.ico"
-!define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "安装 FluentFind ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "为当前用户安装 FluentFind，并在开始菜单中创建快捷方式。$\r$\n$\r$\n向导会先检查本机运行库。仅在缺少组件时，才会列出下载量，征得你同意后从微软下载并安装。$\r$\n$\r$\n如果旧版仍在运行，请先右键托盘图标，选择“退出 FluentFind”。"
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_INSTFILES
-!ifndef TEST_BUILD
-  !define MUI_FINISHPAGE_RUN "$INSTDIR\FluentFind.exe"
-  !define MUI_FINISHPAGE_RUN_TEXT "打开 FluentFind"
-  !define MUI_FINISHPAGE_SHOWREADME
-  !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-  !define MUI_FINISHPAGE_SHOWREADME_TEXT "创建桌面快捷方式"
-  !define MUI_FINISHPAGE_SHOWREADME_FUNCTION AddDesktopShortcut
-!endif
-!insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "将移除 FluentFind、快捷方式以及此安装对应的开机启动项。个人设置、索引缓存和共享运行库将保留。请先从托盘退出程序。"
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_UNPAGE_FINISH
-!insertmacro MUI_LANGUAGE "SimpChinese"
 
-!macro StopSetup Message
-  MessageBox MB_OK|MB_ICONSTOP "${Message}" /SD IDOK
-  SetErrorLevel 1
-  Abort
+!macro ExitWith Code
+  SetErrorLevel ${Code}
+  Quit
+!macroend
+
+!macro CheckWrite
+  ${If} ${Errors}
+    !insertmacro ExitWith 29
+  ${EndIf}
+!macroend
+
+; Only /S reaches a section. The interactive parent waits for WPF to finish
+; its own silent child calls, then propagates its exit code without installing.
+!macro RunWizard Action Target
+  ${IfNot} ${Silent}
+    SetSilent silent
+    SetErrorLevel 29
+    ClearErrors
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File /oname=Wizard.exe "${WIZARD}"
+    !insertmacro CheckWrite
+
+    ; Double trailing backslashes before the closing Windows argument quote.
+    StrCpy $1 "$INSTDIR"
+    StrCpy $2 1
+    ${Do}
+      StrCpy $3 "$INSTDIR" 1 -$2
+      ${If} $3 != "\"
+        ${Break}
+      ${EndIf}
+      StrCpy $1 "$1\"
+      IntOp $2 $2 + 1
+    ${Loop}
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\Wizard.exe" ${Action} "${Target}" "$1" "${VERSION}" "${KIB}"' $0
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONSTOP "无法打开安装向导。请检查 Windows 的 .NET Framework 4.8 组件是否可用。"
+      !insertmacro ExitWith 1
+    ${EndIf}
+    SetOutPath "$TEMP"
+    !if "${Action}" == "uninstall"
+      ; _?= ran in place, so only this outer process can delete the image.
+      ReadRegStr $1 HKCU "${APPKEY}" "InstallLocation"
+      ${If} $0 == 0
+      ${AndIf} $1 == ""
+        Delete "$INSTDIR\Uninstall.exe"
+        RMDir "$INSTDIR"
+      ${EndIf}
+    !endif
+    !insertmacro ExitWith $0
+  ${EndIf}
 !macroend
 
 !macro CheckClosed
@@ -66,28 +96,65 @@ VIAddVersionKey "LegalCopyright" "FluentFind contributors"
     System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\FluentFind.Activate.1") p.r0'
     ${If} $0 P<> 0
       System::Call 'kernel32::CloseHandle(p r0)'
-      !insertmacro StopSetup "FluentFind 仍在运行。请先右键托盘图标，选择“退出 FluentFind”，再重试。"
+      !insertmacro ExitWith 20
     ${EndIf}
   !endif
   ${If} ${FileExists} "$INSTDIR\.ff-update.lock"
-    !insertmacro StopSetup "应用正在更新，请稍后重试。"
+    !insertmacro ExitWith 21
   ${EndIf}
 !macroend
 
+!include "Dependencies.nsh"
+
+; Consume whole flags only. NSIS normally removes /D= and everything after
+; it from $CMDLINE. Never interpret tokens within an install path as switches.
+Function ReadOptions
+  ${GetParameters} $0
+  StrCpy $1 0
+  ${Do}
+    IntOp $1 $1 + 1
+    ${WordFind} "$0 " " " "E+$1" $2
+    ${If} ${Errors}
+      ${Break}
+    ${EndIf}
+    StrCpy $3 $2 3
+    ${If} $3 == "/D="
+      ${Break}
+    ${EndIf}
+    ${If} $2 == "/PROBE"
+      StrCpy $Probe 1
+    !ifdef TEST_BUILD
+    ${Else}
+      StrCpy $3 $2 13
+      ${If} $3 == "/TESTMISSING="
+        StrCpy $Missing $2 "" 13
+        IntOp $3 $Missing & 7
+        ${If} $3 S!= $Missing
+          !insertmacro ExitWith 1
+        ${EndIf}
+      ${EndIf}
+    !else
+    ${ElseIf} $2 == "/DESKTOP"
+      StrCpy $MakeDesktop 1
+    !endif
+    ${EndIf}
+  ${Loop}
+FunctionEnd
+
 Function .onInit
-  ${IfNot} ${RunningX64}
-    !insertmacro StopSetup "请在 64 位 Windows 10 或 Windows 11 上安装。"
-  ${EndIf}
   SetRegView 64
   SetShellVarContext current
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "请在 64 位 Windows 10 或 Windows 11 上安装。" /SD IDOK
+    !insertmacro ExitWith 1
+  ${EndIf}
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $0 < 19041
-    !insertmacro StopSetup "需要 Windows 10 版本 2004 或更高版本。"
+    MessageBox MB_OK|MB_ICONSTOP "需要 Windows 10 版本 2004 或更高版本。" /SD IDOK
+    !insertmacro ExitWith 1
   ${EndIf}
-  ReadRegStr $0 HKCU "${APPKEY}" "InstallLocation"
-  ${If} $0 != ""
-    StrCpy $INSTDIR "$0"
-  ${EndIf}
+  !insertmacro RunWizard install "$EXEPATH"
+  Call ReadOptions
 FunctionEnd
 
 Function un.onInit
@@ -95,36 +162,39 @@ Function un.onInit
   SetShellVarContext current
   ReadRegStr $0 HKCU "${APPKEY}" "InstallLocation"
   ${If} $0 != $INSTDIR
-    !insertmacro StopSetup "卸载目录与安装记录不一致，请检查当前用户和安装路径。"
+    MessageBox MB_OK|MB_ICONSTOP "卸载目录与安装记录不一致，请检查当前用户和安装路径。" /SD IDOK
+    !insertmacro ExitWith 28
   ${EndIf}
+  !insertmacro RunWizard uninstall "$INSTDIR\Uninstall.exe"
 FunctionEnd
 
 !ifndef TEST_BUILD
 Function AddDesktopShortcut
   ${IfNot} ${FileExists} "$DESKTOP\FluentFind.lnk"
     CreateShortCut "$DESKTOP\FluentFind.lnk" "$INSTDIR\FluentFind.exe"
+    !insertmacro CheckWrite
     WriteRegDWORD HKCU "${APPKEY}" "DesktopShortcut" 1
+    !insertmacro CheckWrite
   ${EndIf}
 FunctionEnd
 !endif
-!include "Dependencies.nsh"
 
 Section "FluentFind"
   !insertmacro CheckClosed
   StrLen $1 "$INSTDIR"
   ${If} $1 > 160
-    !insertmacro StopSetup "请选择较短的安装路径，为增量更新保留足够的路径长度。"
+    !insertmacro ExitWith 22
   ${EndIf}
   ReadRegStr $0 HKCU "${APPKEY}" "InstallLocation"
   ${If} $0 != ""
     ${If} $0 != $INSTDIR
-      !insertmacro StopSetup "若要更改安装位置，请先卸载当前版本。个人设置和索引会保留。"
+      !insertmacro ExitWith 23
     ${EndIf}
     ${If} ${FileExists} "$INSTDIR\FluentFind.exe"
       ${GetFileVersion} "$INSTDIR\FluentFind.exe" $1
       ${VersionCompare} "$1" "${VERSION}.0" $2
       ${If} $2 == 1
-        !insertmacro StopSetup "已安装更高版本的 FluentFind。"
+        !insertmacro ExitWith 24
       ${EndIf}
     ${EndIf}
   ${Else}
@@ -133,23 +203,36 @@ Section "FluentFind"
       ${If} $2 != "."
       ${AndIf} $2 != ".."
         FindClose $1
-        !insertmacro StopSetup "首次安装请选择空文件夹。请保留原便携版目录，确认安装成功后再自行处理。"
+        !insertmacro ExitWith 25
       ${EndIf}
       FindNext $1 $2
     ${Loop}
     FindClose $1
     ${If} ${FileExists} "${MENU}\FluentFind.lnk"
-      !insertmacro StopSetup "开始菜单中已有同名快捷方式，请先检查并重命名。"
+      !insertmacro ExitWith 26
     ${EndIf}
   ${EndIf}
-  Call InstallDependencies
+  Call DetectDependencies
   !insertmacro CheckClosed
+  ${If} $Probe == 1
+    IntOp $0 10 + $Missing
+    !insertmacro ExitWith $0
+  ${EndIf}
+  ${If} $Missing != 0
+    !insertmacro ExitWith 2
+  ${EndIf}
+
+  ; File extraction itself can abort in silent mode before returning to us.
+  SetErrorLevel 29
+  ClearErrors
   SetOverwrite on
   !include "${PAYLOAD}"
+  !insertmacro CheckWrite
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "${MENU}"
   CreateShortCut "${MENU}\FluentFind.lnk" "$INSTDIR\FluentFind.exe"
+  !insertmacro CheckWrite
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "FluentFind"
   WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\FluentFind.exe"
@@ -161,27 +244,42 @@ Section "FluentFind"
   WriteRegDWORD HKCU "${APPKEY}" "EstimatedSize" ${KIB}
   WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${APPKEY}" "NoRepair" 1
+  !insertmacro CheckWrite
+  !ifndef TEST_BUILD
+    ${If} $MakeDesktop == 1
+      Call AddDesktopShortcut
+    ${EndIf}
+  !endif
+  SetErrorLevel 0
 SectionEnd
 
 Section "Uninstall"
   !insertmacro CheckClosed
   ReadRegStr $0 HKCU "${RUNKEY}" "FluentFind"
+  ClearErrors
   ${If} $0 == '"$INSTDIR\FluentFind.exe" --startup'
     DeleteRegValue HKCU "${RUNKEY}" "FluentFind"
   ${EndIf}
   Delete "${MENU}\FluentFind.lnk"
+  !insertmacro CheckWrite
   !ifdef TEST_BUILD
     RMDir "${MENU}"
   !else
     ReadRegDWORD $0 HKCU "${APPKEY}" "DesktopShortcut"
     ${If} $0 == 1
       Delete "$DESKTOP\FluentFind.lnk"
+      !insertmacro CheckWrite
     ${EndIf}
   !endif
+  ClearErrors
   !include "${REMOVAL}"
-  Delete "$INSTDIR\Uninstall.exe"
+  !insertmacro CheckWrite
   DeleteRegKey HKCU "${APPKEY}"
+  !insertmacro CheckWrite
+  ; In-place uninstallers and directories containing user data can remain.
+  Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR\Assets"
   RMDir "$INSTDIR\updater"
   RMDir "$INSTDIR"
+  SetErrorLevel 0
 SectionEnd

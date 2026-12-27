@@ -25,10 +25,9 @@ $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
 # Never recurse over a developer's output or a user's installation directory.
 $work = [IO.Directory]::CreateTempSubdirectory('FluentFind-package-')
 try {
-    # Use the inbox .NET Framework so the downloader runs before .NET 11 is installed.
-    $downloader = Join-Path $work.FullName 'RuntimeDownload.exe'
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$downloader" "$PSScriptRoot\..\installer\RuntimeDownload.cs"
-    if ($LASTEXITCODE -ne 0) { throw 'Runtime downloader build failed' }
+    # The entire UI must run on a clean machine before .NET 11 or WinUI is available.
+    $wizard = Join-Path $work.FullName 'Wizard.exe'
+    & "$PSScriptRoot\build_wizard.ps1" -Output $wizard -TestBuild:$TestBuild
 
     $install = [Collections.Generic.List[string]]::new()
     $remove = [Collections.Generic.List[string]]::new()
@@ -50,7 +49,7 @@ try {
     $remove | Set-Content -LiteralPath $removal -Encoding utf8BOM
     $filename = if ($TestBuild) { 'FluentFind-Setup-test.exe' } else { 'FluentFind-Setup-x64.exe' }
     $flags = @('/V2','/INPUTCHARSET','UTF8',"/DVERSION=$version","/DKIB=$([math]::Ceiling($size/1024))",
-        "/DOUTPUT=$root\$filename","/DDOWNLOADER=$downloader","/DPAYLOAD=$payload","/DREMOVAL=$removal")
+        "/DOUTPUT=$root\$filename","/DWIZARD=$wizard","/DPAYLOAD=$payload","/DREMOVAL=$removal")
     if ($TestBuild) { $flags += '/DTEST_BUILD' }
     & $Compiler @flags "$PSScriptRoot\..\installer\FluentFind.nsi"
     if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
@@ -59,6 +58,6 @@ try {
     }
     Write-Host "Built $root\$filename"
 } finally {
-    foreach ($file in @('files.nsh','remove.nsh','RuntimeDownload.exe')) { [IO.File]::Delete((Join-Path $work.FullName $file)) }
+    foreach ($file in @('files.nsh','remove.nsh','Wizard.exe')) { [IO.File]::Delete((Join-Path $work.FullName $file)) }
     [IO.Directory]::Delete($work.FullName)
 }

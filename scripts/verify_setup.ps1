@@ -41,15 +41,24 @@ $hkcu = [Microsoft.Win32.Registry]::CurrentUser
 $other = '"' + $sandbox + '\Portable Copy\FluentFind.exe" --startup'
 $personal = 'personal.txt', 'Assets\notes.txt', 'updater\private.txt', 'TestMenu\other.txt'
 
-function Invoke-Setup([switch]$Uninstall, [ValidateRange(0,7)][int]$Missing = 0) {
+function Invoke-Setup([switch]$Uninstall, [ValidateRange(0,7)][int]$Missing = 0,
+                      [int]$ProbeCode = 0, [string]$Target = $install) {
     $exe = if ($Uninstall) { "$install\Uninstall.exe" } else { $setup.FullName }
     # NSIS takes the rest of the raw command line as an unquoted absolute path.
     $arguments = if ($Uninstall) { "/S _?=$install" }
+                 elseif ($ProbeCode) { "/S /PROBE /TESTMISSING=$Missing /D=$Target" }
                  elseif ($UseInstalledRuntimes -and !$Missing) { "/S /D=$install" }
                  else { "/S /TESTMISSING=$Missing /D=$install" }
-    $expected = if ($Missing) { 2 } else { 0 }
+    $expected = if ($ProbeCode) { $ProbeCode } elseif ($Missing) { 2 } else { 0 }
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $sandbox -WindowStyle Hidden -PassThru -Wait
     Assert-Setup ($process.ExitCode -eq $expected) "$exe $arguments returned $($process.ExitCode), expected $expected"
+}
+
+function Assert-EmptyRegistration {
+    $entry = $hkcu.OpenSubKey($key)
+    try {
+        Assert-Setup ($entry.SubKeyCount -eq 0 -and $entry.ValueCount -eq 1 -and $entry.GetValue('Owner') -ceq $id) 'Unexpected setup registry change'
+    } finally { $entry.Dispose() }
 }
 
 function Assert-Installed {
@@ -92,20 +101,39 @@ try {
     Assert-Setup (!(Test-Path -LiteralPath "HKCU:\$key")) 'Existing test registry key, refusing to overwrite'
     [Microsoft.Win32.Registry]::SetValue("HKEY_CURRENT_USER\$key", 'Owner', $id)
     [void](New-Item -ItemType Directory -Path $sandbox)
-    foreach ($missing in 1..7) {
+    foreach ($missing in 0..7) {
         $install = "$sandbox\缺少运行库 $missing"
+        Invoke-Setup -Missing $missing -ProbeCode (10 + $missing)
+        Assert-Setup (!(Get-ChildItem -LiteralPath $sandbox -Force)) "Probe $missing created installation files"
+        Assert-EmptyRegistration
+        if (!$missing) { continue }
         Invoke-Setup -Missing $missing
         Assert-Setup (!(Get-ChildItem -LiteralPath $sandbox -Force)) "Missing runtime $missing left installation files"
-        $entry = $hkcu.OpenSubKey($key)
-        try {
-            Assert-Setup ($entry.SubKeyCount -eq 0 -and $entry.ValueCount -eq 1 -and $entry.GetValue('Owner') -ceq $id) "Missing runtime $missing changed the registry"
-        } finally { $entry.Dispose() }
+        Assert-EmptyRegistration
     }
-    Write-Host "PASS lightweight installer ($($setup.Length) bytes), all seven missing-runtime combinations exit 2 without installing"
+    Write-Host "PASS all probe masks (10-17) and seven missing-runtime combinations (2) without installing"
+    $install = (New-Item -ItemType Directory -Path "$sandbox\非空目录").FullName
+    [IO.File]::WriteAllText("$install\personal.txt", $id)
+    Invoke-Setup -ProbeCode 25
+    Assert-EmptyRegistration
+    Assert-Setup (@(Get-ChildItem -LiteralPath $install -Force).Count -eq 1) 'Probe changed nonempty directory'
+    [IO.File]::WriteAllText("$install\.ff-update.lock", $id)
+    Invoke-Setup -ProbeCode 21
+    Assert-EmptyRegistration
+    Assert-Setup (@(Get-ChildItem -LiteralPath $install -Force).Count -eq 2 -and
+        [IO.File]::ReadAllText("$install\.ff-update.lock") -ceq $id -and
+        [IO.File]::ReadAllText("$install\personal.txt") -ceq $id) 'Probe changed locked directory'
+    Write-Host 'PASS nonempty directory (25) and update lock (21)'
     foreach ($case in 'foreign','own') {
         $install = "$sandbox\测试 目录 $case"
         $own = '"' + $install + '\FluentFind.exe" --startup'
         Invoke-Setup
+        if ($case -eq 'foreign') {
+            $different = "$sandbox\其他安装位置"
+            Invoke-Setup -ProbeCode 23 -Target $different
+            Assert-Setup (!(Test-Path -LiteralPath $different)) 'Probe created a second installation directory'
+            Write-Host 'PASS conflicting install location (23)'
+        }
         Assert-Installed
         $startup = [Microsoft.Win32.Registry]::GetValue($run, 'FluentFind', $null)
         if ($case -eq 'foreign') {

@@ -1,11 +1,15 @@
-; Collect every missing component first. No helper or network access until consent.
+; The WPF wizard owns downloads and installation. Probes only return a bit mask.
 Var Missing
-Var MissingList
 !define VC 1
 !define DOTNET 2
 !define WINAPP 4
 
 Function DetectDependencies
+  !ifdef TEST_BUILD
+    ${If} $Missing != ""
+      Return
+    ${EndIf}
+  !endif
   StrCpy $Missing 0
   SetRegView 64
   ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Installed"
@@ -53,98 +57,6 @@ Function DetectDependencies
   ${If} $0 == 10
     IntOp $Missing $Missing | ${WINAPP}
   ${ElseIf} $0 != 0
-    !insertmacro StopSetup "无法检查 Windows App Runtime。请确认系统允许使用 Windows PowerShell 和 Get-AppxPackage，再重试。"
+    !insertmacro ExitWith 27
   ${EndIf}
-FunctionEnd
-
-; Use the same selection and labels for the prompt, download and installation.
-!macro Runtimes Action
-  !insertmacro ${Action} ${VC} vc "Visual C++ x64" "18.0" "vc_redist.x64.exe" "/install /passive /norestart"
-  !insertmacro ${Action} ${DOTNET} dotnet ".NET 11 x64" "31.5" "dotnet-11.exe" "/install /passive /norestart"
-  !insertmacro ${Action} ${WINAPP} winapp "Windows App Runtime 2.7 x64" "119.7" "WindowsAppRuntimeInstall-x64.exe" "--quiet"
-!macroend
-
-!macro ListMissing Bit Kind Label Size File Arguments
-  ${If} $Missing & ${Bit}
-    StrCpy $MissingList "$MissingList$\r$\n    ${Label}（约 ${Size} MiB）"
-  ${EndIf}
-!macroend
-
-!macro DownloadMissing Bit Kind Label Size File Arguments
-  ${If} $Missing & ${Bit}
-    retry_${Kind}:
-    DetailPrint "正在下载并验证 ${Label}…"
-    ClearErrors
-    ExecWait '"$PLUGINSDIR\RuntimeDownload.exe" ${Kind}' $0
-    ${If} ${Errors}
-      !insertmacro StopSetup "无法启动下载程序。请检查本机 .NET Framework 4.8 后重试。"
-    ${EndIf}
-    ${If} $0 == 2
-      Goto declined
-    ${EndIf}
-    ${If} $0 != 0
-    ${OrIfNot} ${FileExists} "$PLUGINSDIR\${File}"
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${Label} 下载或验证失败。请检查网络和可用空间后重试，或自行从微软安装该运行库再运行向导。" /SD IDCANCEL IDRETRY retry_${Kind}
-      SetErrorLevel 1
-      Abort
-    ${EndIf}
-  ${EndIf}
-!macroend
-
-!macro InstallMissing Bit Kind Label Size File Arguments
-  ${If} $Missing & ${Bit}
-    DetailPrint "正在安装 ${Label}…"
-    ClearErrors
-    ExecWait '"$PLUGINSDIR\${File}" ${Arguments}' $0
-    ${If} ${Errors}
-      !insertmacro StopSetup "无法启动 ${Label} 安装程序。请检查权限后重试。"
-    ${EndIf}
-    ${If} $0 == 3010
-      SetRebootFlag true
-    ${ElseIf} $0 != 0
-      !insertmacro StopSetup "${Label} 安装未完成（返回码 $0）。请先安装该运行库后重试。"
-    ${EndIf}
-  ${EndIf}
-!macroend
-
-Function InstallDependencies
-  DetailPrint "正在检查运行库…"
-  !ifdef TEST_BUILD
-    ${GetParameters} $0
-    ClearErrors
-    ${GetOptions} $0 "/TESTMISSING=" $Missing
-    ${If} ${Errors}
-      Call DetectDependencies
-    ${EndIf}
-  !else
-    Call DetectDependencies
-  !endif
-  ${If} $Missing == 0
-    Return
-  ${EndIf}
-  StrCpy $MissingList ""
-  !insertmacro Runtimes ListMissing
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "以下运行库缺失或版本过低。$MissingList$\r$\n$\r$\n是否从微软下载并安装以上组件？Windows 可能会请求授权。$\r$\n选择“否”将停止安装。" /SD IDNO IDNO declined
-  !ifdef TEST_BUILD
-    ; Never install machine-wide runtimes during isolated tests.
-    Goto declined
-  !else
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
-    File /oname=RuntimeDownload.exe "${DOWNLOADER}"
-    ; Cancellation or verification failure must leave all shared runtimes untouched.
-    !insertmacro Runtimes DownloadMissing
-    !insertmacro Runtimes InstallMissing
-    SetOutPath "$TEMP"
-    ${IfNot} ${RebootFlag}
-      Call DetectDependencies
-      ${If} $Missing != 0
-        !insertmacro StopSetup "运行库尚未就绪。请重启 Windows 后再次运行安装程序。"
-      ${EndIf}
-    ${EndIf}
-    Return
-  !endif
-  declined:
-  SetErrorLevel 2
-  Abort "已取消安装，未安装任何组件。"
 FunctionEnd

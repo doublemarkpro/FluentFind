@@ -1,0 +1,75 @@
+<!-- Scalable artwork for Setup. No fonts, system icons or raster assets. -->
+<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        Width="240" Height="178" IsHitTestVisible="False">
+  <Ellipse Canvas.Left="36" Canvas.Top="135" Width="170" Height="32">
+    <Ellipse.Fill>
+      <RadialGradientBrush><GradientStop Color="#562975DF"/><GradientStop Color="#002975DF" Offset="1"/></RadialGradientBrush>
+    </Ellipse.Fill>
+  </Ellipse>
+  <!-- Folder back, tab, and two sheets -->
+  <Canvas>
+    <Canvas.RenderTransform><RotateTransform Angle="-9" CenterX="115" CenterY="90"/></Canvas.RenderTransform>
+    <Path Data="M41,54 Q41,41 54,41 H93 C103,41 104,54 116,54 H170 Q182,54 182,66 V133 Q182,144 170,144 H55 Q41,144 41,131 Z"
+          Stroke="#6BE2FF" StrokeThickness="1">
+      <Path.Fill>
+        <LinearGradientBrush StartPoint="0.3,0" EndPoint="0.56,0.85">
+          <GradientStop Color="#46E5FA"/><GradientStop Color="#1294F7" Offset="0.25"/><GradientStop Color="#1A45C6" Offset="0.88"/>
+        </LinearGradientBrush>
+      </Path.Fill>
+      <Path.Effect><DropShadowEffect Direction="280" ShadowDepth="9" BlurRadius="22" Color="#285FC0" Opacity=".3"/></Path.Effect>
+    </Path>
+    <Rectangle Canvas.Left="57" Canvas.Top="45" RadiusX="7" RadiusY="7" Width="108" Height="77" Fill="#AACFFF" Stroke="#F0F9FF">
+      <Rectangle.RenderTransform><RotateTransform Angle="-7" CenterX="54" CenterY="38"/></Rectangle.RenderTransform>
+    </Rectangle>
+    <Canvas>
+      <Canvas.RenderTransform><RotateTransform Angle="14" CenterX="127" CenterY="74"/></Canvas.RenderTransform>
+      <Rectangle Canvas.Left="71" Canvas.Top="34" Width="103" Height="87" RadiusX="8" RadiusY="8" Stroke="White">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,.2" EndPoint="0,.65">
+          <GradientStop Color="#FFFFFF"/><GradientStop Color="#D0E5FF" Offset="1"/>
+        </LinearGradientBrush></Rectangle.Fill>
+        <Rectangle.Effect><DropShadowEffect Direction="290" ShadowDepth="2" BlurRadius="8" Color="#2F68C5" Opacity=".27"/></Rectangle.Effect>
+      </Rectangle>
+      <Path Data="M85,46 H118 M85,55 H154 M85,64 H138" Stroke="#ADCCF7" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    </Canvas>
+    <!-- Folded, translucent blue flap -->
+    <Path Data="M40,68 Q39,58 51,58 H93 C104,58 106,69 117,69 H178 Q189,69 188,81 L182,134 Q181,146 169,146 H56 Q44,146 43,134 Z"
+          StrokeThickness="1.2">
+      <Path.Stroke><LinearGradientBrush StartPoint=".5,0" EndPoint=".5,.8">
+        <GradientStop Color="#DFFFFF"/><GradientStop Color="#55ABE9" Offset=".6"/><GradientStop Color="#215FE4" Offset="1"/>
+      </LinearGradientBrush></Path.Stroke>
+      <Path.Fill><LinearGradientBrush StartPoint=".36,0" EndPoint=".65,1">
+        <GradientStop Color="#E139D8FF"/><GradientStop Color="#EE149DFF" Offset=".36"/>
+        <GradientStop Color="#146AF7" Offset=".70"/><GradientStop Color="#273EE6" Offset="1"/>
+      </LinearGradientBrush></Path.Fill>
+    </Path>
+    <Path Data="M42,70 Q41,60 52,60 H92 C102,60 105,71 117,71 H177 Q186,71 186,80 L185,88 Q105,78 44,125 Z">
+      <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".65,.7">
+        <GradientStop Color="#61E3FFFF"/><GradientStop Color="#00E3FFFF" Offset="1"/>
+      </LinearGradientBrush></Path.Fill>
+    </Path>
+  </Canvas>
+  <!-- Lens, polished rim and handle -->
+  <Canvas>
+    <Canvas.Effect><DropShadowEffect Color="#092F98" ShadowDepth="6" Direction="275" BlurRadius="10" Opacity=".35"/></Canvas.Effect>
+    <Path Data="M168,124 L197,147" StrokeThickness="15" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+      <Path.Stroke><LinearGradientBrush StartPoint=".2,1" EndPoint=".85,.1">
+        <GradientStop Color="#143DBF"/><GradientStop Color="#267AFE" Offset=".45"/><GradientStop Color="#7FCDFF" Offset=".59"/><GradientStop Color="#287DE7" Offset=".8"/>
+      </LinearGradientBrush></Path.Stroke>
+    </Path>
+    <Ellipse Canvas.Left="112" Canvas.Top="69" Width="71" Height="71" Stroke="#80ADFC" StrokeThickness="8">
+      <Ellipse.Fill><LinearGradientBrush StartPoint=".21,.1" EndPoint=".78,1">
+        <GradientStop Color="#E576F8FF"/><GradientStop Color="#B33DC9FF" Offset=".48"/><GradientStop Color="#6D2B78FF" Offset="1"/>
+      </LinearGradientBrush></Ellipse.Fill>
+    </Ellipse>
+    <Ellipse Canvas.Left="111" Canvas.Top="67" Width="71" Height="71" StrokeThickness="8">
+      <Ellipse.Stroke><LinearGradientBrush StartPoint=".1,.1" EndPoint=".86,.87">
+        <GradientStop Color="#FFFFFF"/><GradientStop Color="#F6FCFF" Offset=".5"/><GradientStop Color="#B7DFFF" Offset=".8"/><GradientStop Color="#F6FEFF" Offset="1"/>
+      </LinearGradientBrush></Ellipse.Stroke>
+    </Ellipse>
+    <Path Data="M126,101 Q129,86 144,82" Stroke="#CCFFFFFF" StrokeThickness="3.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+  </Canvas>
+  <Path Data="M24,78 Q25,88 34,89 Q25,90 24,100 Q23,90 14,89 Q23,88 24,78 Z" Fill="#80BDFF"/>
+  <Path Data="M198,27 Q199,40 211,41 Q199,42 198,55 Q197,42 185,41 Q197,40 198,27 Z" Fill="#FFFFFF"/>
+  <Ellipse Canvas.Left="211" Canvas.Top="85" Width="6" Height="6" Fill="#A38593FF"/>
+  <Ellipse Canvas.Left="58" Canvas.Top="23" Width="6" Height="6" Fill="#86FFFFFF"/>
+</Canvas>
