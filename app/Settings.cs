@@ -73,7 +73,7 @@ public sealed partial class MainWindow
             panel.Height = PanelHeight();
             panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index, _shortcut);
             bool Validate(bool rebuild) => (!(rebuild || panel.IndexEdited) || panel.ValidIndex()) &&
-                panel.ApplyKeys(_keys);
+                panel.ApplyKeysAndStartup(_keys);
             bool install = false;
             dialog.PrimaryButtonClick += (_,args) =>
             {

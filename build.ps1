@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Offline,[switch]$SkipTests,[string]$OutputDir = "$PSScriptRoot\artifacts")
+param([switch]$Offline,[switch]$SkipTests,[switch]$Setup,[string]$OutputDir = "$PSScriptRoot\artifacts")
 $ErrorActionPreference='Stop'
 $priorOffline=$env:CARGO_NET_OFFLINE
 $priorRustFlags=$env:CARGO_ENCODED_RUSTFLAGS
@@ -35,6 +35,9 @@ try {
     }
     if (-not (Test-Path -LiteralPath "$publish\updater\FluentFind.Update.exe")) {throw 'Package is missing the update helper'}
     & .\scripts\package_update.ps1 -SourceDir $publish -OutputDir $OutputDir -Version $version
+    if ($Setup) {
+        & .\scripts\build_setup.ps1 -OutputDir $OutputDir -Offline:$Offline
+    }
     Write-Host "Ready: $publish\FluentFind.exe"
 } finally {
     $env:CARGO_NET_OFFLINE=$priorOffline

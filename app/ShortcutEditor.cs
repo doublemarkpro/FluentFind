@@ -12,6 +12,8 @@ public sealed partial class SettingsPanel
     internal bool? TrayChoice { get; private set; }
     readonly Dictionary<ShortcutAction, (Button Edit, Button Reset)> _keyRows = [];
     SearchShortcut _registration = null!;
+    StartupRegistration? _startup;
+    bool _startupEnabled;
     ShortcutCommand? _editing;
     bool _syncKeys, _temporary, _retryWake, _modifierOnly;
     readonly uint[] _mainKeys = KeyChord.Keys.Keys.ToArray();
@@ -23,6 +25,17 @@ public sealed partial class SettingsPanel
         _temporary = prefs.Temporary;
         TrayChoice = prefs.CloseToTray;
         Shortcut.IsEnabled = CloseToTray.IsEnabled = !_temporary;
+        if (_temporary) StartupNote.Text = "临时窗口无法修改开机启动设置。";
+        else
+        {
+            _startup = new StartupRegistration();
+            var state = _startup.Read();
+            StartAtLogin.IsChecked = _startupEnabled = state.Enabled;
+            StartAtLogin.IsEnabled = state.Error == null;
+            StartupNote.Text = state.Error ?? "";
+            ToolTipService.SetToolTip(StartAtLogin, state.Error ?? "若已在 Windows 的“启动应用”中禁用，请在那里重新启用。");
+        }
+        AutomationProperties.SetHelpText(StartAtLogin, StartupNote.Text);
         MainKey.ItemsSource = KeyChord.Keys.Values.ToArray();
         MainKey.SelectionChanged += (_, _) => ManualKeyChanged(MainKey, null);
         Recorder.GotFocus += (_, _) => { _modifierOnly = false; RecordHint.Text = "请按下新的快捷键"; };
@@ -111,6 +124,11 @@ public sealed partial class SettingsPanel
     {
         bool keep = !_temporary && (TrayChoice ?? KeysDraft.Enabled);
         CloseToTray.IsChecked = keep;
+        if (StartAtLogin.IsEnabled)
+        {
+            StartupNote.Text = keep ? "登录 Windows 后在托盘运行，不弹出搜索窗口。" : "登录 Windows 后打开搜索窗口。";
+            AutomationProperties.SetHelpText(StartAtLogin, StartupNote.Text);
+        }
         WakeNote.Text = _temporary ? "临时窗口不注册全局快捷键，也不会常驻托盘。" :
             !keep ? "关闭窗口将退出程序，并释放全局快捷键。" :
             KeysDraft.Enabled ? $"关闭后按 {KeysDraft.Global} 唤起搜索。右键托盘图标可退出。" :
@@ -243,7 +261,7 @@ public sealed partial class SettingsPanel
 
     // Called for both Save and Rebuild, after all index validation. Only
     // changed local commands need a new probe. Never claim them permanently.
-    internal bool ApplyKeys(ShortcutMap original)
+    internal bool ApplyKeysAndStartup(ShortcutMap original)
     {
         if (_editing != null && !AcceptKey(PickerValue())) return false;
         bool Fail(string error)
@@ -257,12 +275,14 @@ public sealed partial class SettingsPanel
             if (c.Action == ShortcutAction.Wake || original[c.Action] == KeysDraft[c.Action]) continue;
             if (Check(c, KeysDraft[c.Action]) is string error) return Fail(error);
         }
-        if (!_temporary && (_retryWake || original.Global != KeysDraft.Global))
-        {
-            if (KeysDraft.Global is { } chord && KeysDraft.Conflict(ShortcutAction.Wake, chord) is string duplicate)
-                return Fail(duplicate);
-            if (_registration.Apply(KeysDraft.Global) is string failure) return Fail(failure);
-        }
-        return true;
+        if (_temporary) return true;
+        bool applyWake = _retryWake || original.Global != KeysDraft.Global;
+        if (applyWake && KeysDraft.Global is { } chord && KeysDraft.Conflict(ShortcutAction.Wake, chord) is string duplicate)
+            return Fail(duplicate);
+        string? CommitWake() => applyWake ? _registration.Apply(KeysDraft.Global) : null;
+        bool enable = StartAtLogin.IsChecked == true;
+        var failure = StartAtLogin.IsEnabled && enable != _startupEnabled
+            ? _startup!.Apply(enable, CommitWake) : CommitWake();
+        return failure == null || Fail(failure);
     }
 }

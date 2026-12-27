@@ -1,16 +1,19 @@
-# FluentFind 0.6.1
+# FluentFind 0.7.0
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
-**[下载 Windows x64 完整包](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-win-x64.zip)** · [版本说明](https://github.com/doublemarkpro/FluentFind/releases/latest) · [增量更新](#增量更新) · [搜索语法](#搜索与操作)
+**[下载 Windows x64 安装程序](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-Setup-x64.exe)** · [便携 ZIP](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-win-x64.zip) · [开机启动](#开机启动) · [增量更新](#增量更新) · [版本说明](https://github.com/doublemarkpro/FluentFind/releases/latest)
 
 ![深色海风主题下搜索 PCB，结果按名称高亮并显示 Windows 文件图标](docs/images/search.jpg)
 
-## 运行
+## 安装和运行
 
-1. 使用 Windows x64、.NET 11 运行时和 Windows App Runtime 2.7。项目以 Windows 10 2004 为最低目标版本，已在 Windows 11 上验证。
-2. 从 [Releases](https://github.com/doublemarkpro/FluentFind/releases) 下载 `FluentFind-win-x64.zip`，完整解压到当前账户可写的本地文件夹。保留引擎、资源和 `updater` 子目录，双击 `FluentFind\FluentFind.exe`。无需另下 JSON 清单。
-3. **从 0.5.1 或更早版本升级**时，请先右键托盘图标选择“退出 FluentFind”，或在未启用托盘时关闭窗口。首次需完整解压新版，再从新目录启动。原有设置和索引存放在 `%LOCALAPPDATA%\FluentFind`，无需手动迁移。
+适用于 Windows 10 2004 及更高版本的 x64 系统。首次使用推荐下载 **FluentFind-Setup-x64.exe**，运行中文向导。安装包内含 .NET 11、Windows App Runtime 2.7 和 Visual C++ x64 运行库，补装缺失组件时可能需要 Windows 授权。
+
+- 默认安装到当前用户的 `%LOCALAPPDATA%\Programs\FluentFind`，自动创建开始菜单快捷方式，完成时可选桌面快捷方式。
+- 已有运行库的用户也可以完整解压 `FluentFind-win-x64.zip`，保留引擎、资源和 `updater` 子目录，双击 `FluentFind\FluentFind.exe`。两种版本均无需手动下载 JSON。
+- 已在使用 0.6.x 的用户可直接通过“设置 → 更新”升级，继续使用便携版。若要改为安装版，请先退出旧版，选择独立的空目录安装，再从开始菜单启动。0.5.1 及更早版本需要手动升级。
+- 在 Windows“已安装的应用”中卸载时，移除该安装目录对应的启动项，保留共享运行库及 `%LOCALAPPDATA%\FluentFind` 下的个人设置和索引。
 
 首次运行默认使用普通权限扫描所有本地固定磁盘。再次运行时会先显示快照，再在后台核对目录。右上角齿轮里的“索引”可选择磁盘、添加文件夹。只需索引子目录时，同时取消勾选包含它的整盘。工具栏的“全部位置”只限定本次查询范围。
 
@@ -61,6 +64,19 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 旧版提示“unresolved USN parent”表示一条变更记录无法关联到父目录。0.3.1 会先核对同一批变更，再按卷和包含序列号的文件引用号补查缺失的目录链。已确认删除的临时子树、NTFS 内部元数据子树不会连带丢弃其他位置的有效硬链接。无法确认身份、出现循环或超出补查上限时仍保留重建兜底。现有快照格式不变，更新时请保持程序与两个引擎文件为同一发布版本。
 
 快速索引按照 NTFS 数据区段分块读取 $MFT，校验扇区更新序列，解析文件名、大小、时间及目录关系。遇到不支持的物理布局可能使用 Windows 的 NTFS 枚举接口，状态栏会区别标注。每卷扫描前取得 USN 位置，扫描完成后追赶期间发生的变化。索引连同卷序列号、日志 ID 和下次读取位置一起保存。快照不能使用、卷被替换或历史已滚出日志时重新建库。未开启日志的卷采用目录监控，下次启动会重新扫描。应用不会创建、清空或调整系统日志。
+
+## 开机启动
+
+打开 **设置 → 快捷键 → 启动与全局快捷键**，勾选 **开机自动启动 FluentFind** 后保存。默认关闭，仅对当前 Windows 用户生效。取消勾选并保存即可关闭。
+
+| 同时启用的选项 | 登录 Windows 后的行为 |
+| --- | --- |
+| 关闭窗口后常驻系统托盘 | 在托盘运行，点击图标或使用已启用的全局快捷键唤起搜索 |
+| 未开启托盘常驻 | 直接打开搜索窗口 |
+
+![启动与全局快捷键面板](docs/images/startup.jpg)
+
+启用 NTFS 快速索引后，登录启动也需要授权读取卷。若曾在 Windows“启动应用”中禁用 FluentFind，请在那里重新启用。便携版移动目录前，先在旧路径关闭自启动，再在新路径开启。应用不会覆盖另一份程序占用的同名启动项。
 
 ## 常驻系统托盘
 
@@ -122,7 +138,7 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 - 快速模式可能返回其他账户和受限目录的文件名、路径、大小和时间。请仅在有权查看相应卷元数据时启用。卷助手读到的原始 MFT 记录可能包含驻留数据，程序只输出索引元数据，不做正文检索。打开结果时仍由 Windows 校验当前账户权限。
 - 普通权限版用目录枚举和 `ReadDirectoryChangesW`。全量首扫可能需要数分钟。程序关闭时停止监控，再次启动后会先显示快照；补扫完成前可能短暂显示旧结果。通知溢出会触发重新核对。设置中的“重建索引”会从磁盘重新扫描。
 - 索引和偏好位于 `%LOCALAPPDATA%\FluentFind`。快照含路径、名称、大小和时间，不含文件内容。新索引文件设置为只允许当前账户访问，数据未加密。不同索引范围各自保存缓存，改变范围后旧缓存仍保留。退出程序后可按需清除该目录的 Index 子目录以释放空间。错误写入同级 app.log。
-- 两种模式的快照分别使用 .ffidx 和 .ntfs 扩展名。程序不安装常驻服务、不接管 Everything 的插件接口，也不修改系统启动项或其他软件。
+- 两种模式的快照分别使用 .ffidx 和 .ntfs 扩展名。程序不安装常驻服务。仅在用户主动开启自启动时，写入当前用户的 Windows Run 启动项。
 
 ## 开发
 
@@ -136,13 +152,19 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 脚本运行 Rust 发布版测试，分别发布 WinUI 应用和更新助手，生成 `artifacts\FluentFind-win-x64.zip` 及同名 `.json` 清单。重新打包前请退出同目录运行中的发布版，也可使用 `-OutputDir .\artifacts\candidate` 构建到独立目录。手工编译可用 `dotnet build app -c Release`。
 
-发布时递增 `app/FluentFind.csproj` 中的版本号，使用对应的 `v主版本.次版本.修订号` 标签。将同一次构建生成的 ZIP 和 JSON 一起上传到 GitHub Release，确认摘要后再公开为最新正式版。不要重新压缩 ZIP，清单记录了各文件的精确字节位置。新增分发文件时须同步检查 `updater/ValidPath.cs` 的允许路径。
+构建安装包需要 NSIS 3（含简体中文语言文件）。可将环境变量 `MAKENSIS` 指向 `makensis.exe`。首次运行 `.\build.ps1 -Setup` 会将微软运行库缓存到 `artifacts\setup-deps`，校验签名和 SHA-256 后生成安装程序。缓存完整后可用 `-Setup -Offline`。如运行库版本变更，请先核实官方发行文件再更新 `scripts/build_setup.ps1` 中的摘要。
+
+发布时递增 `app/FluentFind.csproj` 中的版本号，使用对应的 `v主版本.次版本.修订号` 标签。将同一次构建生成的 Setup、ZIP 和 JSON 一起上传到 GitHub Release，确认摘要后再公开为最新正式版。不要重新压缩 ZIP，清单记录了各文件的精确字节位置。新增分发文件时须同步检查 `updater/ValidPath.cs` 的允许路径。
 
 ```powershell
 # 离线验证真实 ZIP 的增量下载、整包回退、损坏拒绝及取消
 dotnet run --project tests/Updates -- artifacts
 # 在独立目录测试安装、回滚、占用和启动超时
 pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
+# 隔离验证开机启动项及 Setup 安装、覆盖和卸载
+pwsh -NoProfile -File scripts/verify_startup.ps1
+pwsh -NoProfile -File scripts/build_setup.ps1 -OutputDir artifacts -TestBuild
+pwsh -NoProfile -File scripts/verify_setup.ps1 -SourceDir artifacts
 # 发布后核对线上文件并实测 Range 下载，不安装到用户目录
 dotnet run --project tests/Updates -- artifacts --live
 ```

@@ -30,20 +30,23 @@ public partial class App : Application
             if (!UpdateStage.CanStart()) { Exit(); return; }
             // Keep just one live all-disk index per desktop session. A scoped
             // --root diagnostic instance has its own independent lifetime.
-            if (Environment.GetCommandLineArgs().Length == 1)
+            var command = Environment.GetCommandLineArgs();
+            bool login = command is [_, "--startup"];
+            if (command.Length == 1 || login)
             {
                 _activation = new EventWaitHandle(false, EventResetMode.AutoReset,
                     @"Local\FluentFind.Activate.1", out bool first);
                 if (!first)
                 {
-                    _activation.Set();
+                    // A delayed Windows logon launch must not steal focus.
+                    if (!login) _activation.Set();
                     _activation.Dispose();
                     Exit();
                     return;
                 }
             }
             _window = new MainWindow();
-            _window.Activate();
+            _window.Start(login);
             if (_activation != null)
             {
                 var queue = _window.DispatcherQueue;

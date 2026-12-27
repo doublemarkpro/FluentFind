@@ -117,28 +117,7 @@ public sealed partial class MainWindow : Window
         };
         Root.PreviewKeyDown += OnKey;
         ResizeName.DragCompleted += (_,_) => SavePreferences();
-        Root.Loaded += (_,_) =>
-        {
-            if (_started) return;
-            _started = true;
-            SizeTitleStrip();
-            Root.XamlRoot.Changed += (_,_) =>
-            {
-                if (_closed || Root.XamlRoot.RasterizationScale == _scale) return;
-                SizeTitleStrip();
-                LayoutRows();
-            };
-            Search.Focus(FocusState.Programmatic);
-            if (!_prefs.Temporary && UpdateStage.OnLoaded() is string message) Notify(message);
-            Connect();
-            if (!_prefs.Temporary && _shortcut.Apply(_keys.Global) is string warning)
-            {
-                _shortcutNotice = warning + " 可在设置的“快捷键”页更改或重试。";
-                Notify(_shortcutNotice);
-            }
-            UpdateTray();
-            _resync.Start();
-        };
+        Root.Loaded += OnRootLoaded;
         Closed += (_,_) =>
         {
             _closed = true;
@@ -151,6 +130,49 @@ public sealed partial class MainWindow : Window
             _prefs.Save();
         };
     }
+
+    internal void Start(bool login)
+    {
+        // Don't flash a window at logon. Only stay hidden once the shell has
+        // accepted our tray icon. Explorer may still be starting up.
+        if (login && _prefs.TrayEnabled && _tray.Ensure(_keys.Global?.ToString()))
+        {
+            _inTray = true;
+            StartServices();
+        }
+        else Activate();
+    }
+
+    void OnRootLoaded(object sender, RoutedEventArgs e)
+    {
+        Root.Loaded -= OnRootLoaded;
+        SizeTitleStrip();
+        Root.XamlRoot.Changed += (_,_) =>
+        {
+            if (_closed || Root.XamlRoot.RasterizationScale == _scale) return;
+            SizeTitleStrip();
+            LayoutRows();
+        };
+        if (!_started) StartServices();
+        if (_inTray) return;
+        Search.Focus(FocusState.Programmatic);
+        _resync.Start();
+    }
+
+    void StartServices()
+    {
+        _started = true;
+        var updateMessage = _prefs.Temporary ? null : UpdateStage.OnLoaded();
+        Connect();
+        if (updateMessage != null) Notify(updateMessage);
+        if (!_prefs.Temporary && _shortcut.Apply(_keys.Global) is string warning)
+        {
+            _shortcutNotice = warning + " 可在设置的“快捷键”页更改或重试。";
+            Notify(_shortcutNotice);
+        }
+        UpdateTray();
+    }
+
     void UpdateTray()
     {
         if (!_prefs.TrayEnabled) _tray.Dispose();
