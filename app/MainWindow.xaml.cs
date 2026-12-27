@@ -129,6 +129,7 @@ public sealed partial class MainWindow : Window
                 LayoutRows();
             };
             Search.Focus(FocusState.Programmatic);
+            if (!_prefs.Temporary && UpdateStage.OnLoaded() is string message) Notify(message);
             Connect();
             if (!_prefs.Temporary && _shortcut.Apply(_keys.Global) is string warning)
             {

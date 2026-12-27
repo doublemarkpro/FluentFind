@@ -53,6 +53,7 @@ public sealed partial class SettingsPanel : UserControl
         CategoryIcons.Click += (_,_) => Change(Draft with { CategoryIcons = CategoryIcons.IsChecked == true });
         Fast.IsChecked = prefs.Ntfs;
         ConfigureKeys(prefs, shortcut);
+        ConfigureUpdates(prefs.Temporary);
         Fast.Click += (_,_) => { IndexEdited = true; ExplainMode(); };
         ExplainMode();
         foreach (var drive in drives)
@@ -313,7 +314,8 @@ public sealed partial class SettingsPanel : UserControl
         }
     }
 
-    enum Tab { Look, Index, Keys }
+    enum Tab { Look, Index, Keys, Updates }
+    void ShowUpdates(object sender, RoutedEventArgs e) => SwitchTab(Tab.Updates);
     void ShowLook(object sender, RoutedEventArgs e) => SwitchTab(Tab.Look);
     void ShowIndex(object sender, RoutedEventArgs e) => SwitchTab(Tab.Index);
     void ShowKeys(object sender, RoutedEventArgs e) => SwitchTab(Tab.Keys);
@@ -336,7 +338,9 @@ public sealed partial class SettingsPanel : UserControl
         Select(LookTab, Look, Tab.Look);
         Select(IndexTab, IndexOptions, Tab.Index);
         Select(KeysTab, KeysOptions, Tab.Keys);
-        RestoreButton.Visibility = tab == Tab.Index ? Visibility.Collapsed : Visibility.Visible;
+        Select(UpdatesTab, UpdateOptions, Tab.Updates);
+        RefreshInstallButton();
+        RestoreButton.Visibility = tab is Tab.Index or Tab.Updates ? Visibility.Collapsed : Visibility.Visible;
         ToolTipService.SetToolTip(RestoreButton, tab == Tab.Keys ? "恢复默认快捷键并关闭全局唤起" : "仅还原个性化选项");
         _dialog.SecondaryButtonText = tab == Tab.Index ? "重建索引" : "";
         Grid.SetColumn(TabLine, (int)tab);

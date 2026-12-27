@@ -1,12 +1,32 @@
-# FluentFind 0.5.1
+# FluentFind 0.6.0
 
-原生 WinUI 3 文件名搜索工具，配套独立 Rust 索引进程。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
+Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
+
+**[下载 Windows x64 完整包](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-win-x64.zip)** · [版本说明](https://github.com/doublemarkpro/FluentFind/releases/latest) · [增量更新](#增量更新) · [搜索语法](#搜索与操作)
+
+![深色海风主题下搜索 PCB，结果按名称高亮并显示 Windows 文件图标](docs/images/search.jpg)
 
 ## 运行
 
-在项目根目录双击 `artifacts\FluentFind\FluentFind.exe`。分发时使用 `artifacts\FluentFind-win-x64.zip`，完整解压后运行，保留同目录下的引擎、资源和运行库。此构建面向 Windows x64，使用机器上的 .NET 11 运行时和 Windows App Runtime 2.7。工程以 Windows 10 2004 为最低目标版本，已在 Windows 11 上验证。
+1. 使用 Windows x64、.NET 11 运行时和 Windows App Runtime 2.7。项目以 Windows 10 2004 为最低目标版本，已在 Windows 11 上验证。
+2. 从 [Releases](https://github.com/doublemarkpro/FluentFind/releases) 下载 `FluentFind-win-x64.zip`，完整解压到当前账户可写的本地文件夹。保留引擎、资源和 `updater` 子目录，双击 `FluentFind\FluentFind.exe`。无需另下 JSON 清单。
+3. **从 0.5.1 或更早版本升级**时，请先右键托盘图标选择“退出 FluentFind”，或在未启用托盘时关闭窗口。首次需完整解压新版，再从新目录启动。原有设置和索引存放在 `%LOCALAPPDATA%\FluentFind`，无需手动迁移。
 
 首次运行默认使用普通权限扫描所有本地固定磁盘。再次运行时会先显示快照，再在后台核对目录。右上角齿轮里的“索引”可选择磁盘、添加文件夹。只需索引子目录时，同时取消勾选包含它的整盘。工具栏的“全部位置”只限定本次查询范围。
+
+## 增量更新
+
+从 0.6.0 起，打开主窗口的 **设置 → 更新** 即可检查 GitHub 正式版。仅在手动检查或下载时联网，无需登录 GitHub。检查不会上传文件名、搜索词或索引内容。
+
+1. 点击 **检查更新**。发现新版时，先在本地比对文件，再显示发布说明、变化的文件数、预计下载量和完整包大小。
+2. 点击 **下载增量更新**。仅请求 ZIP 中变动文件对应的字节区间。服务器忽略或拒绝分段请求时会自动下载完整包。关闭设置会取消操作并丢弃本次下载。
+3. 校验通过后，点击 **保存并重启更新**。应用会退出托盘，独立助手备份要替换的文件，完成安装后重新打开搜索。启用了 NTFS 快速索引时，重启后需要再次同意卷读取授权。
+
+![隔离测试版发现 v0.6.0，显示增量下载量和完整包大小](docs/images/incremental-update.jpg)
+
+图中使用隔离测试版和示例文件演示升级，实际流量取决于本地版本、文件差异和网络对分段请求的支持。
+
+更新器核对 GitHub 提供的 SHA-256 摘要、清单中的文件路径和各文件内容。文件校验失败时停止安装。替换失败或新版启动即退出时，助手会尝试回滚。如果新版进程仍在运行但长时间没有确认启动，助手会保留备份，避免强制结束程序。遇到目录不可写、网络受限或无法启动时，可退出应用，将完整包解压到新的本地文件夹再运行。
 
 ## 个性化
 
@@ -53,7 +73,7 @@
 也可单独启动仅覆盖某个目录的临时窗口，临时窗口不注册全局快捷键、不常驻托盘，设置不写回主窗口。
 
 ```powershell
-.\artifacts\FluentFind\FluentFind.exe --root "D:\ClientProjects"
+.\artifacts\FluentFind\FluentFind.exe --root "D:\Projects"
 ```
 
 ## 自定义快捷键
@@ -114,7 +134,18 @@
 .\build.ps1 -Offline
 ```
 
-脚本运行 Rust 发布版测试、发布 WinUI 应用并生成 x64 压缩包。重新打包前请退出同目录运行中的发布版。手工编译可用 `dotnet build app -c Release`。
+脚本运行 Rust 发布版测试，分别发布 WinUI 应用和更新助手，生成 `artifacts\FluentFind-win-x64.zip` 及同名 `.json` 清单。重新打包前请退出同目录运行中的发布版，也可使用 `-OutputDir .\artifacts\candidate` 构建到独立目录。手工编译可用 `dotnet build app -c Release`。
+
+发布时递增 `app/FluentFind.csproj` 中的版本号，使用对应的 `v主版本.次版本.修订号` 标签。将同一次构建生成的 ZIP 和 JSON 一起上传到 GitHub Release，确认摘要后再公开为最新正式版。不要重新压缩 ZIP，清单记录了各文件的精确字节位置。新增分发文件时须同步检查 `updater/ValidPath.cs` 的允许路径。
+
+```powershell
+# 离线验证真实 ZIP 的增量下载、整包回退、损坏拒绝及取消
+dotnet run --project tests/Updates -- artifacts
+# 在独立目录测试安装、回滚、占用和启动超时
+pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
+# 发布后核对线上文件并实测 Range 下载，不安装到用户目录
+dotnet run --project tests/Updates -- artifacts --live
+```
 
 发布后可用 PowerShell 7.7 或更高版本运行 `pwsh -NoProfile -File scripts\verify_themes.ps1`，验证旧版偏好迁移、主题切换、配置读写，以及内置配色在普通行、交替行、悬停和选中状态下的文字对比度。测试只使用内存中的样例偏好。
 

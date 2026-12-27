@@ -38,9 +38,10 @@ public sealed partial class MainWindow
         _dialog = true;
         var original = _appearance;
         bool committed = false;
+        SettingsPanel? panel = null;
         try
         {
-            var panel = new SettingsPanel();
+            panel = new SettingsPanel();
             var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
                 Title = "设置", Content = panel, PrimaryButtonText = "保存", CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Primary };
@@ -73,7 +74,12 @@ public sealed partial class MainWindow
             panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index, _shortcut);
             bool Validate(bool rebuild) => (!(rebuild || panel.IndexEdited) || panel.ValidIndex()) &&
                 panel.ApplyKeys(_keys);
-            dialog.PrimaryButtonClick += (_,args) => args.Cancel = !Validate(false);
+            bool install = false;
+            dialog.PrimaryButtonClick += (_,args) =>
+            {
+                args.Cancel = !Validate(false);
+                install = !args.Cancel && panel.ReadyToInstall;
+            };
             dialog.SecondaryButtonClick += (_,args) => args.Cancel = !Validate(true);
             Root.SizeChanged += ResizePanel;
             PaletteChanged += SyncTheme;
@@ -110,6 +116,17 @@ public sealed partial class MainWindow
                 _shortcutNotice = null;
             }
             committed = true;
+            if (install && result == ContentDialogResult.Primary)
+            {
+                SavePreferences();
+                try
+                {
+                    panel.InstallUpdate();
+                    ExitFromTray();
+                    return;
+                }
+                catch (Exception ex) { App.Log(ex); Notify("无法启动更新助手，请重新下载完整安装包。"); }
+            }
             if (changed || rebuild) BeginScan(rebuild);
             UpdateTray();
             SavePreferences();
@@ -117,6 +134,7 @@ public sealed partial class MainWindow
         catch (Exception ex) { App.Log(ex); Notify("无法应用设置　" + ex.Message); }
         finally
         {
+            panel?.StopUpdates();
             _dialog = false;
             if (!_closed)
             {

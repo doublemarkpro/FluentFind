@@ -27,6 +27,7 @@ public partial class App : Application
     {
         try
         {
+            if (!UpdateStage.CanStart()) { Exit(); return; }
             // Keep just one live all-disk index per desktop session. A scoped
             // --root diagnostic instance has its own independent lifetime.
             if (Environment.GetCommandLineArgs().Length == 1)

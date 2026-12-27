@@ -14,7 +14,7 @@
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
         </Grid.Resources>
-        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="6">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="4">
             <Button x:Name="LookTab" Style="{StaticResource Tab}" Click="ShowLook">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE790;" FontSize="15"/>
@@ -33,14 +33,20 @@
                     <TextBlock Text="快捷键"/>
                 </StackPanel>
             </Button>
-            <Button Grid.Column="4" Style="{StaticResource SubtleButtonStyle}" Click="Restore" x:Name="RestoreButton"
+            <Button Grid.Column="3" x:Name="UpdatesTab" Style="{StaticResource Tab}" Click="ShowUpdates">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE895;" FontSize="15"/>
+                    <TextBlock Text="更新"/>
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="5" Style="{StaticResource SubtleButtonStyle}" Click="Restore" x:Name="RestoreButton"
                     ToolTipService.ToolTip="仅还原个性化选项" FontSize="12" Padding="8,4">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <FontIcon Glyph="&#xE7A7;" FontSize="12"/>
                     <TextBlock Text="恢复默认" FontSize="12"/>
                 </StackPanel>
             </Button>
-            <Border Grid.ColumnSpan="5" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <Border Grid.ColumnSpan="6" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             <Border x:Name="TabLine" Width="28" Height="3" CornerRadius="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"/>
         </Grid>
         <ScrollViewer Grid.Row="1" x:Name="Body" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
@@ -188,6 +194,52 @@
                         <TextBlock Grid.Column="1" x:Name="KeyWarningText" FontSize="13" TextWrapping="Wrap"
                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Assertive"/>
                     </Grid>
+                </StackPanel>
+                <StackPanel x:Name="UpdateOptions" Visibility="Collapsed" Spacing="16">
+                    <Border CornerRadius="10" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            Padding="16" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Image Source="ms-appx:///Assets/Logo.png" Width="42" Height="42"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="FluentFind" FontSize="18" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="UpdateVersion" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" x:Name="UpdateAction" Style="{StaticResource AccentButtonStyle}"
+                                        Click="CheckUpdate" Content="检查更新" VerticalAlignment="Center" MinWidth="104"/>
+                            </Grid>
+                            <ProgressBar x:Name="UpdateBar" Visibility="Collapsed" Maximum="100"/>
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="UpdateStatus" Text="GitHub 正式版" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="UpdateDetail" Text="手动检查新版本，下载前可查看发布说明和预计下载量。"
+                                           FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="ReleaseNotes" Visibility="Collapsed" Spacing="6">
+                        <TextBlock Text="本次更新" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="NotesText" TextWrapping="Wrap" FontSize="13"/>
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="4,0">
+                        <FontIcon Glyph="&#xE896;" FontSize="17" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock Text="增量下载" FontWeight="SemiBold"/>
+                            <TextBlock Text="优先下载有变化的文件。若网络不支持分段下载，将自动获取完整安装包。"
+                                       TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="4,0">
+                        <FontIcon Glyph="&#xE72E;" FontSize="17" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock Text="确认后重启安装" FontWeight="SemiBold"/>
+                            <TextBlock Text="下载后校验文件并保留设置和索引。开启快速索引时，重启后需重新授权读取 NTFS 卷。"
+                                       TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                    <HyperlinkButton x:Name="ReleaseLink" NavigateUri="https://github.com/doublemarkpro/FluentFind/releases/latest"
+                                     Content="在 GitHub 查看发布说明 ↗" Padding="4,4" FontSize="13"/>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
