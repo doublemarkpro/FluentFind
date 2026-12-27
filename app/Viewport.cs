@@ -15,15 +15,8 @@ public sealed partial class MainWindow
 {
     // The scrollbar is measured in rows. Never create a visual or a view model
     // per indexed entry; the same few controls are recycled across the disk.
-    double DateWidth => Viewport.ActualWidth < 700 ? 0 : 158;
-    double ResizableWidth => Math.Max(300, Viewport.ActualWidth - DateWidth - 128);
     bool ResultsPending => _busy || _debounce.IsEnabled;
     void ViewportChanged(object sender, SizeChangedEventArgs e) => LayoutRows();
-    void ResizeColumn(object sender, DragDeltaEventArgs e)
-    {
-        _prefs.Ratio = Math.Clamp(_prefs.Ratio + e.HorizontalChange/ResizableWidth, 0.2, 0.78);
-        LayoutRows();
-    }
     void LayoutRows()
     {
         bool narrow = Viewport.ActualWidth < 916;
@@ -39,13 +32,7 @@ public sealed partial class MainWindow
         bool selectionInView = _selected >= _top && _selected < _top + _visible;
         _visible = Math.Max(1, (int)((Viewport.ActualHeight - 2) / RowHeight));
         if (selectionInView && _selected >= _top + _visible) _top = _selected - _visible + 1;
-        double date = DateWidth;
-        double rest = ResizableWidth;
-        var name = Math.Round(Math.Clamp(rest*_prefs.Ratio,150,rest-145));
-        Header.ColumnDefinitions[0].Width = new GridLength(name);
-        Header.ColumnDefinitions[3].Width = new GridLength(date);
-        TimeHead.Visibility = date > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ResizeName.Margin = new Thickness(name-5,0,0,0);
+        double[] widths = LayoutColumns();
         while (_rows.Count < _visible)
         {
             var row = new ResultRow();
@@ -89,7 +76,7 @@ public sealed partial class MainWindow
         for (int i=0;i<_rows.Count;i++)
         {
             _rows[i].Visibility = i<_visible ? Visibility.Visible : Visibility.Collapsed;
-            if (i<_visible) _rows[i].Layout(name,date,_appearance,_colors);
+            if (i<_visible) _rows[i].Layout(_columns.Visible, widths, _appearance, _colors);
             else if (_rows[i].Data != null) _rows[i].Bind(-1, null, false, "");
         }
         Paint(); FetchViewport();
@@ -156,6 +143,13 @@ public sealed partial class MainWindow
     void WheelChanged(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(Viewport);
+        if (point.Properties.IsHorizontalMouseWheel ||
+            (ColumnScroller.Maximum > 0 && (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0))
+        {
+            ColumnScroller.Value += point.Properties.MouseWheelDelta * (point.Properties.IsHorizontalMouseWheel ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
         _wheel += point.Properties.MouseWheelDelta;
         if (Math.Abs(_wheel)>=40) { MoveTo(_top-_wheel/40); _wheel %= 40; }
         e.Handled = true;

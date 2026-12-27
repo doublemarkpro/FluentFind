@@ -113,6 +113,8 @@ internal sealed class Preferences
     public string? CustomColor { get; set; }
     public int SearchHeight { get; set; } = Appearance.DefaultSearchHeight;
     public int CategoryHeight { get; set; } = Appearance.DefaultCategoryHeight;
+    public int HeaderHeight { get; set; } = Appearance.DefaultHeaderHeight;
+    public int? RowHeight { get; set; } // Missing in settings that use Density or Compact.
     public bool Highlight { get; set; } = true;
     public bool Stripe { get; set; }
     public int? RowContrast { get; set; }
@@ -126,6 +128,7 @@ internal sealed class Preferences
     public JsonElement? Shortcuts { get; set; }
     public string Theme { get; set; } = "Default";
     public double Ratio { get; set; } = 0.43;
+    public JsonElement? Columns { get; set; }
     public string[] Roots { get; set; } = [];
     static string FileName => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FluentFind", "settings.json");
     public static Preferences Load()

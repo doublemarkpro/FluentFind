@@ -9,7 +9,7 @@ namespace FluentFind;
 public sealed partial class SettingsPanel : UserControl
 {
     readonly Dictionary<string, CheckBox> _locations = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, Button> _themes = [], _schemes = [], _density = [];
+    readonly Dictionary<string, Button> _themes = [], _schemes = [];
     readonly List<Button> _contrasts = [];
     readonly Dictionary<string, (bool Dark, bool HighContrast, string Accent, int Contrast)> _previews = [];
     readonly List<(Border Slot, string Name, bool Folder)> _examples = [];
@@ -34,6 +34,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         InitializeComponent();
         SetTabHeader(LookTab, "\uE790", "个性化");
+        SetTabHeader(ColumnsTab, "\uE8FD", "列表");
         SetTabHeader(IndexTab, "\uEDA2", "索引");
         SetTabHeader(KeysTab, "\uE765", "快捷键");
         SetTabHeader(UpdatesTab, "\uE72C", "更新");
@@ -71,6 +72,10 @@ public sealed partial class SettingsPanel : UserControl
             () => Draft.SearchHeight, px => Draft with { SearchHeight = px });
         ConfigureHeight(CategoryHeightSlider, CategoryHeightInput, Appearance.MinCategoryHeight, Appearance.MaxCategoryHeight,
             () => Draft.CategoryHeight, px => Draft with { CategoryHeight = px });
+        ConfigureHeight(HeaderHeightSlider, HeaderHeightInput, Appearance.MinHeaderHeight, Appearance.MaxHeaderHeight,
+            () => Draft.HeaderHeight, px => Draft with { HeaderHeight = px });
+        ConfigureHeight(RowHeightSlider, RowHeightInput, Appearance.MinRowHeight, Appearance.MaxRowHeight,
+            () => Draft.RowHeight, px => Draft with { RowHeight = px });
         IconPicker.ItemsSource = Appearance.Icons.Select(x => x.Name).ToArray();
         IconPicker.SelectionChanged += (_,_) =>
         {
@@ -270,12 +275,6 @@ public sealed partial class SettingsPanel : UserControl
             ContrastChoices.Children.Add(b);
             _contrasts.Add(b);
         }
-        foreach (var (id, name) in Appearance.Densities)
-        {
-            var b = Segment(name, name, 64, () => Change(Draft with { Density = id }));
-            DensityChoices.Children.Add(b);
-            _density.Add(id,b);
-        }
         foreach (var (name, folder) in new[] { ("文件夹",true), ("设计.PcbDoc",false), ("原理图.SchDoc",false), ("说明.pdf",false) })
         {
             var slot = new Border();
@@ -301,11 +300,12 @@ public sealed partial class SettingsPanel : UserControl
         {
             SearchHeightSlider.Value = SearchHeightInput.Value = value.SearchHeight;
             CategoryHeightSlider.Value = CategoryHeightInput.Value = value.CategoryHeight;
-            if (preview && previous.SameExceptBarHeights(value)) return;
+            HeaderHeightSlider.Value = HeaderHeightInput.Value = value.HeaderHeight;
+            RowHeightSlider.Value = RowHeightInput.Value = value.RowHeight;
+            if (preview && previous.IconSize == value.IconSize && previous.SameExceptHeights(value)) return;
             IconPicker.SelectedIndex = Array.FindIndex(Appearance.Icons, t => t.Id == value.IconStyle);
             Highlight.IsChecked = value.Highlight;
             CategoryIcons.IsChecked = value.CategoryIcons;
-            HeightHint.Text = $"{value.RowHeight} px";
             IconSample.Visibility = value.IconStyle == "None" ? Visibility.Collapsed : Visibility.Visible;
             if (!preview || value.IconStyle != previous.IconStyle || value.IconSize != previous.IconSize)
             {
@@ -353,17 +353,17 @@ public sealed partial class SettingsPanel : UserControl
         SeedSwatch.Background = new SolidColorBrush(Palette.Rgb(seed));
         AutomationProperties.SetName(EditColor, $"编辑主题色 {SeedLabel.Text}");
         for (int i = 0; i < _contrasts.Count; i++) Mark(_contrasts[i], i == Draft.RowContrast);
-        foreach (var (id, b) in _density) Mark(b, Draft.Density == id);
     }
 
-    enum Tab { Look, Index, Keys, Updates }
+    enum Tab { Look, Columns, Index, Keys, Updates }
     void ShowUpdates(object sender, RoutedEventArgs e) => SwitchTab(Tab.Updates);
     void ShowLook(object sender, RoutedEventArgs e) => SwitchTab(Tab.Look);
     void ShowIndex(object sender, RoutedEventArgs e) => SwitchTab(Tab.Index);
     void ShowKeys(object sender, RoutedEventArgs e) => SwitchTab(Tab.Keys);
     void Restore(object sender, RoutedEventArgs e)
     {
-        if (KeysOptions.Visibility == Visibility.Visible) ResetKeys();
+        if (ColumnOptions.Visibility == Visibility.Visible) PreviewColumns(ColumnLayout.Default);
+        else if (KeysOptions.Visibility == Visibility.Visible) ResetKeys();
         else Change(new Appearance());
     }
     void SwitchTab(Tab tab)
@@ -379,12 +379,13 @@ public sealed partial class SettingsPanel : UserControl
             AutomationProperties.SetItemStatus(button, active ? "已选择" : "");
         }
         Select(LookTab, Look, Tab.Look);
+        Select(ColumnsTab, ColumnOptions, Tab.Columns);
         Select(IndexTab, IndexOptions, Tab.Index);
         Select(KeysTab, KeysOptions, Tab.Keys);
         Select(UpdatesTab, UpdateOptions, Tab.Updates);
         RefreshInstallButton();
         RestoreButton.Visibility = tab is Tab.Index or Tab.Updates ? Visibility.Collapsed : Visibility.Visible;
-        ToolTipService.SetToolTip(RestoreButton, tab == Tab.Keys ? "恢复默认快捷键并关闭全局唤起" : "仅还原个性化选项");
+        ToolTipService.SetToolTip(RestoreButton, tab == Tab.Columns ? "恢复默认列、顺序和宽度" : tab == Tab.Keys ? "恢复默认快捷键并关闭全局唤起" : "仅还原个性化选项");
         _dialog.SecondaryButtonText = tab == Tab.Index ? "重建索引" : "";
         Grid.SetColumn(TabLine, (int)tab);
         if (tab == Tab.Keys) CheckWake();

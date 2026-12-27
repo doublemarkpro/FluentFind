@@ -32,11 +32,14 @@ public sealed partial class MainWindow
     }
     void SettingsClicked(object sender, RoutedEventArgs e) => OpenSettings(false);
 
-    async void OpenSettings(bool index)
+    void OpenColumnSettings() => OpenSettings(false, true);
+    async void OpenSettings(bool index, bool columns = false)
     {
         if (_dialog) return;
         _dialog = true;
         var original = _appearance;
+        var originalColumns = _columns;
+        double originalScroll = ColumnScroller.Value;
         bool committed = false;
         SettingsPanel? panel = null;
         try
@@ -75,6 +78,8 @@ public sealed partial class MainWindow
             void ResizePanel(object sender, SizeChangedEventArgs args) => panel.Height = PanelHeight();
             panel.Height = PanelHeight();
             panel.Configure(dialog, _prefs, original, _colors, ApplyAppearance, Drives(), Pick, index, _shortcut);
+            panel.ConfigureColumns(originalColumns, next => SetColumns(next, false));
+            if (columns) panel.ShowColumnEditor();
             bool Validate(bool rebuild) => (!(rebuild || panel.IndexEdited) || panel.ValidIndex()) &&
                 panel.ApplyKeysAndStartup(_keys);
             bool install = false;
@@ -109,6 +114,7 @@ public sealed partial class MainWindow
                 _prefs.Ntfs = panel.EnableFast;
             }
             panel.Draft.Store(_prefs);
+            if (originalColumns != _columns) CommitColumns();
             _keys = panel.KeysDraft;
             _keys.Store(_prefs);
             _prefs.CloseToTray = panel.TrayChoice;
@@ -142,6 +148,8 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 if (!committed && _appearance != original) ApplyAppearance(original);
+                if (!committed && _columns != originalColumns) SetColumns(originalColumns, false);
+                if (!committed) ColumnScroller.Value = originalScroll;
                 if (!_inTray) Search.Focus(FocusState.Programmatic);
             }
         }

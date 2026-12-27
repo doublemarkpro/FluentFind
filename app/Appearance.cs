@@ -11,25 +11,30 @@ namespace FluentFind;
 // The dialog edits an immutable draft. Closing the window mid-preview must
 // never persist an unsaved choice or change the disk/shortcut configuration.
 internal sealed record Appearance(string Theme = "Default",
-    string IconStyle = "System", string Density = "Standard", bool Highlight = true,
+    string IconStyle = "System", bool Highlight = true,
     int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic",
     string CustomColor = "#0067B9", int SearchHeight = Appearance.DefaultSearchHeight,
-    int CategoryHeight = Appearance.DefaultCategoryHeight)
+    int CategoryHeight = Appearance.DefaultCategoryHeight, int HeaderHeight = Appearance.DefaultHeaderHeight,
+    int RowHeight = Appearance.DefaultRowHeight)
 {
     public const int MinSearchHeight = 32, DefaultSearchHeight = 45, MaxSearchHeight = 72;
     public const int MinCategoryHeight = 28, DefaultCategoryHeight = 47, MaxCategoryHeight = 60;
+    public const int MinHeaderHeight = 24, DefaultHeaderHeight = 33, MaxHeaderHeight = 56;
+    public const int MinRowHeight = 22, DefaultRowHeight = 32, MaxRowHeight = 60;
     public static readonly (string Id, string Name)[] Themes =
         [("Default", "跟随系统"), ("Light", "浅色"), ("Dark", "深色")];
-    public static readonly (string Id, string Name)[] Densities =
-        [("Compact", "紧凑"), ("Standard", "标准"), ("Roomy", "宽松")];
+    public static readonly (string Id, string Name, int Height)[] Densities =
+        [("Compact", "紧凑", 26), ("Standard", "标准", DefaultRowHeight), ("Roomy", "宽松", 40)];
     public static readonly (string Id, string Name)[] Icons =
         [("System", "系统图标"), ("Fluent", "彩色标签"), ("None", "不显示")];
     public static readonly string[] Contrasts = ["关闭", "轻柔", "适中", "明显"];
     public bool Stripe => RowContrast > 0;
-    public int RowHeight => Density switch { "Compact" => 26, "Roomy" => 40, _ => 32 };
-    public int IconSize => Density switch { "Compact" => 16, "Roomy" => 22, _ => 18 };
-    public bool SameExceptBarHeights(Appearance other) =>
-        (this with { SearchHeight = other.SearchHeight, CategoryHeight = other.CategoryHeight }) == other;
+    // Older builds can still open the nearest preset. The exact height wins on load.
+    public string Density => Densities.MinBy(d => Math.Abs(d.Height - RowHeight)).Id;
+    public int IconSize => Math.Clamp(RowHeight / 2 + 2, 16, 32);
+    public bool SameExceptHeights(Appearance other) =>
+        (this with { SearchHeight = other.SearchHeight, CategoryHeight = other.CategoryHeight,
+            HeaderHeight = other.HeaderHeight, RowHeight = other.RowHeight }) == other;
 
     // A single selection drives the window, input, list and accent. Keep the
     // last custom seed even when another preset is currently selected.
@@ -70,14 +75,17 @@ internal sealed record Appearance(string Theme = "Default",
         };
         int defaultContrast = scheme is "System" or "Custom" ? 2 : ThemeScheme.Find(scheme).RowContrast;
         int contrast = p.RowContrast ?? (p.Stripe ? 1 : defaultContrast);
+        int rowHeight = p.RowHeight ?? Array.Find(Densities, d => d.Id == p.Density).Height;
+        if (p.RowHeight == null && rowHeight == 0) rowHeight = p.Compact ? 26 : DefaultRowHeight;
         return new(
             Themes.Any(t => t.Id == p.Theme) ? p.Theme : "Default",
             Icons.Any(t => t.Id == p.IconStyle) ? p.IconStyle : "System",
-            Densities.Any(t => t.Id == p.Density) ? p.Density! : p.Compact ? "Compact" : "Standard",
             p.Highlight, contrast is >= 0 and <= 3 ? contrast : defaultContrast, p.CategoryIcons, scheme,
             color ?? "#0067B9",
             p.SearchHeight is >= MinSearchHeight and <= MaxSearchHeight ? p.SearchHeight : DefaultSearchHeight,
-            p.CategoryHeight is >= MinCategoryHeight and <= MaxCategoryHeight ? p.CategoryHeight : DefaultCategoryHeight);
+            p.CategoryHeight is >= MinCategoryHeight and <= MaxCategoryHeight ? p.CategoryHeight : DefaultCategoryHeight,
+            p.HeaderHeight is >= MinHeaderHeight and <= MaxHeaderHeight ? p.HeaderHeight : DefaultHeaderHeight,
+            rowHeight is >= MinRowHeight and <= MaxRowHeight ? rowHeight : DefaultRowHeight);
     }
 
     public void Store(Preferences p)
@@ -87,8 +95,10 @@ internal sealed record Appearance(string Theme = "Default",
         p.CustomColor = CustomColor;
         p.SearchHeight = SearchHeight;
         p.CategoryHeight = CategoryHeight;
+        p.HeaderHeight = HeaderHeight;
+        p.RowHeight = RowHeight;
         p.Density = Density;
-        p.Compact = Density == "Compact";
+        p.Compact = p.Density == "Compact";
         p.IconStyle = IconStyle;
         p.Highlight = Highlight;
         p.Stripe = Stripe;
@@ -236,9 +246,14 @@ public sealed partial class MainWindow
         SearchFrame.Height = style.SearchHeight;
         Search.Padding = new Thickness(0, (style.SearchHeight - 24) / 2, 6, 0);
         CategoryBar.Height = style.CategoryHeight;
-        // Changing height triggers ViewportChanged. No need to rebuild
-        // swatches or re-bind file icons on every tick of the slider.
-        if (_started && before.SameExceptBarHeights(style)) return;
+        HeaderBar.Height = style.HeaderHeight;
+        // Bars resize the viewport automatically. Row height changes the
+        // number of visible rows even when the viewport itself stays put.
+        if (_started && before.SameExceptHeights(style))
+        {
+            if (before.RowHeight != style.RowHeight) LayoutRows();
+            return;
+        }
         Root.RequestedTheme = style.Theme switch {
             "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default
         };
@@ -299,13 +314,16 @@ public sealed partial class MainWindow
             };
             menu.Items.Add(item);
         }
-        foreach (var (id, name) in Appearance.Densities)
-            Choice(name, _appearance.Density == id, _appearance with { Density = id });
+        foreach (var (_, name, height) in Appearance.Densities)
+            Choice(name, _appearance.RowHeight == height, _appearance with { RowHeight = height });
         menu.Items.Add(new MenuFlyoutSeparator());
         foreach (var (id, name) in Appearance.Icons)
             Choice(name == "不显示" ? "隐藏图标" : name, _appearance.IconStyle == id, _appearance with { IconStyle = id });
         menu.Items.Add(new MenuFlyoutSeparator());
         // Mixing icons and toggles reserves two leading columns on every row.
+        var columns = new MenuFlyoutItem { Text = "管理列…" };
+        columns.Click += (_, _) => OpenColumnSettings();
+        menu.Items.Add(columns);
         var more = new MenuFlyoutItem { Text = "个性化设置…" };
         more.Click += SettingsClicked;
         menu.Items.Add(more);

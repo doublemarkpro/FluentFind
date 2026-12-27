@@ -6,7 +6,7 @@
         <Grid.Resources>
             <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Height" Value="36"/>
-                <Setter Property="Padding" Value="8,0"/>
+                <Setter Property="Padding" Value="5,0"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
             </Style>
             <Style x:Key="Caption" TargetType="TextBlock">
@@ -14,25 +14,26 @@
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
         </Grid.Resources>
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="4">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="2">
             <Button x:Name="LookTab" Style="{StaticResource Tab}" Click="ShowLook"/>
-            <Button Grid.Column="1" x:Name="IndexTab" Style="{StaticResource Tab}" Click="ShowIndex"/>
-            <Button Grid.Column="2" x:Name="KeysTab" Style="{StaticResource Tab}" Click="ShowKeys"/>
-            <Button Grid.Column="3" x:Name="UpdatesTab" Style="{StaticResource Tab}" Click="ShowUpdates"/>
-            <Button Grid.Column="5" Style="{StaticResource SubtleButtonStyle}" Click="Restore" x:Name="RestoreButton"
+            <Button Grid.Column="1" x:Name="ColumnsTab" Style="{StaticResource Tab}" Click="ShowColumns"/>
+            <Button Grid.Column="2" x:Name="IndexTab" Style="{StaticResource Tab}" Click="ShowIndex"/>
+            <Button Grid.Column="3" x:Name="KeysTab" Style="{StaticResource Tab}" Click="ShowKeys"/>
+            <Button Grid.Column="4" x:Name="UpdatesTab" Style="{StaticResource Tab}" Click="ShowUpdates"/>
+            <Button Grid.Column="6" Style="{StaticResource SubtleButtonStyle}" Click="Restore" x:Name="RestoreButton"
                     ToolTipService.ToolTip="仅还原个性化选项" FontSize="12" Padding="8,4">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <FontIcon Glyph="&#xE7A7;" FontSize="12"/>
                     <TextBlock Text="恢复默认" FontSize="12"/>
                 </StackPanel>
             </Button>
-            <Border Grid.ColumnSpan="6" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <Border Grid.ColumnSpan="7" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             <Border x:Name="TabLine" Width="28" Height="3" CornerRadius="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"/>
         </Grid>
         <ScrollViewer Grid.Row="1" x:Name="Body" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" IsTabStop="False">
             <Grid Margin="0,0,6,0">
-                <StackPanel x:Name="Look" Spacing="8">
+                <StackPanel x:Name="Look" Spacing="6">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="外观模式" Style="{StaticResource Caption}"/>
                         <StackPanel Grid.Column="1" x:Name="Themes" Orientation="Horizontal" Spacing="4"/>
@@ -63,39 +64,48 @@
                     </Grid>
                     <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto">
-                            <Grid Padding="12,4" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                                <TextBlock Text="搜索栏高度" VerticalAlignment="Center"/>
-                                <Slider Grid.Column="1" x:Name="SearchHeightSlider" VerticalAlignment="Center"
-                                        StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="搜索栏高度（像素）"/>
-                                <NumberBox Grid.Column="2" x:Name="SearchHeightInput" Width="75" MinWidth="0"
-                                           SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
-                                           AutomationProperties.Name="搜索栏高度数值（像素）"/>
-                                <TextBlock Grid.Column="3" Text="px" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
-                            </Grid>
-                            <Border Height="1" VerticalAlignment="Bottom" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <Grid Grid.Row="1" Padding="12,4" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                                <TextBlock Text="分类栏高度" VerticalAlignment="Center"/>
-                                <Slider Grid.Column="1" x:Name="CategoryHeightSlider" VerticalAlignment="Center"
-                                        StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="分类栏高度（像素）"/>
-                                <NumberBox Grid.Column="2" x:Name="CategoryHeightInput" Width="75" MinWidth="0"
-                                           SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
-                                           AutomationProperties.Name="分类栏高度数值（像素）"/>
-                                <TextBlock Grid.Column="3" Text="px" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
-                            </Grid>
-                            <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <Grid Grid.Row="2" Padding="12,4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                        <Grid Padding="12,2" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                              ColumnSpacing="10" RowSpacing="4">
+                            <TextBlock Grid.Row="0" Text="搜索栏高度" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="0" Grid.Column="1" x:Name="SearchHeightSlider" VerticalAlignment="Center"
+                                    StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="搜索栏高度（像素）"/>
+                            <NumberBox Grid.Row="0" Grid.Column="2" x:Name="SearchHeightInput" Width="75" MinWidth="0"
+                                       SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
+                                       AutomationProperties.Name="搜索栏高度数值（像素）"/>
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="px" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Border Grid.Row="0" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom" Margin="-12,0,-12,-2"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <TextBlock Grid.Row="1" Text="分类栏高度" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="1" Grid.Column="1" x:Name="CategoryHeightSlider" VerticalAlignment="Center"
+                                    StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="分类栏高度（像素）"/>
+                            <NumberBox Grid.Row="1" Grid.Column="2" x:Name="CategoryHeightInput" Width="75" MinWidth="0"
+                                       SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
+                                       AutomationProperties.Name="分类栏高度数值（像素）"/>
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="px" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Border Grid.Row="1" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom" Margin="-12,0,-12,-2"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <TextBlock Grid.Row="2" Text="表头高度" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="2" Grid.Column="1" x:Name="HeaderHeightSlider" VerticalAlignment="Center"
+                                    StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="表头高度（像素）"/>
+                            <NumberBox Grid.Row="2" Grid.Column="2" x:Name="HeaderHeightInput" Width="75" MinWidth="0"
+                                       SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
+                                       AutomationProperties.Name="表头高度数值（像素）"/>
+                            <TextBlock Grid.Row="2" Grid.Column="3" Text="px" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Border Grid.Row="2" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom" Margin="-12,0,-12,-2"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <TextBlock Grid.Row="3" Text="列表行高" VerticalAlignment="Center"/>
+                            <Slider Grid.Row="3" Grid.Column="1" x:Name="RowHeightSlider" VerticalAlignment="Center"
+                                    StepFrequency="1" SmallChange="1" LargeChange="5" AutomationProperties.Name="列表行高（像素）"/>
+                            <NumberBox Grid.Row="3" Grid.Column="2" x:Name="RowHeightInput" Width="75" MinWidth="0"
+                                       SpinButtonPlacementMode="Compact" SmallChange="1" LargeChange="5"
+                                       AutomationProperties.Name="列表行高数值（像素）"/>
+                            <TextBlock Grid.Row="3" Grid.Column="3" Text="px" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Border Grid.Row="3" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom" Margin="-12,0,-12,-2"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <Grid Grid.Row="4" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
                                 <TextBlock Text="文件图标" VerticalAlignment="Center"/>
                                 <StackPanel x:Name="IconSample" Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="IconPicker" Grid.Column="2" Width="142" AutomationProperties.Name="文件图标"/>
-                            </Grid>
-                            <Border Grid.Row="2" Height="1" VerticalAlignment="Bottom" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <Grid Grid.Row="3" Padding="12,4" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                                    <TextBlock Text="列表行距"/>
-                                    <TextBlock x:Name="HeightHint" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                </StackPanel>
-                                <StackPanel x:Name="DensityChoices" Grid.Column="1" Orientation="Horizontal" Spacing="4"/>
                             </Grid>
                         </Grid>
                     </Border>
@@ -104,6 +114,19 @@
                         <CheckBox Grid.Column="1" x:Name="CategoryIcons" MinWidth="0" FontSize="13" Content="显示分类图标"
                                   ToolTipService.ToolTip="窗口较窄时自动收起分类图标"/>
                     </Grid>
+                </StackPanel>
+                <StackPanel x:Name="ColumnOptions" Visibility="Collapsed" Spacing="8">
+                    <TextBlock x:Name="ColumnCount" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="取消勾选可隐藏列。也可以拖动表头调整顺序，拖动分隔线调整列宽。"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" FontSize="12"/>
+                    <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="10,4">
+                        <StackPanel x:Name="VisibleColumns"/>
+                    </Border>
+                    <TextBlock x:Name="AvailableTitle" Text="可添加的列" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                    <Grid x:Name="AvailableColumns" ColumnDefinitions="*,*" Margin="10,0,0,0"/>
+                    <TextBlock Text="创建日期、访问日期和属性按需读取，仅供显示。读取失败时显示“—”。"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" FontSize="12"/>
                 </StackPanel>
                 <StackPanel x:Name="IndexOptions" Visibility="Collapsed" Spacing="10">
                     <TextBlock Text="索引方式" Style="{StaticResource Caption}"/>

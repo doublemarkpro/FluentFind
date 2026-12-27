@@ -1,8 +1,8 @@
-# FluentFind 0.8.2
+# FluentFind 0.9.0
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
-**[下载 Windows x64 安装程序](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-Setup-x64.exe)** · [便携 ZIP](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-win-x64.zip) · [开机启动](#开机启动) · [增量更新](#增量更新) · [版本说明](https://github.com/doublemarkpro/FluentFind/releases/latest)
+**[下载 Windows x64 安装程序](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-Setup-x64.exe)** · [便携 ZIP](https://github.com/doublemarkpro/FluentFind/releases/latest/download/FluentFind-win-x64.zip) · [结果列表](#结果列表) · [开机启动](#开机启动) · [增量更新](#增量更新) · [版本说明](https://github.com/doublemarkpro/FluentFind/releases/latest)
 
 ![深色海风主题下搜索 PCB，结果按名称高亮并显示 Windows 文件图标](docs/images/search.jpg)
 
@@ -41,16 +41,33 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 更新器核对 GitHub 提供的 SHA-256 摘要、清单中的文件路径和各文件内容。文件校验失败时停止安装。替换失败或新版启动即退出时，助手会尝试回滚。如果新版进程仍在运行但长时间没有确认启动，助手会保留备份，避免强制结束程序。遇到目录不可写、网络受限或无法启动时，可退出应用，将完整包解压到新的本地文件夹再运行。
 
+## 结果列表
+
+打开 **设置 → 列表**，勾选要显示的列，用上移、下移调整顺序。也可以从“全部位置”右侧的列表按钮进入“管理列…”。
+
+![列表设置中勾选要显示的列并调整顺序](docs/images/columns.jpg)
+
+- **拖动表头**调整列的顺序，拖动列之间的分隔线调整宽度。列的总宽度超过窗口时，可以拖动底部滚动条，或按住 Shift 滚动鼠标滚轮。
+- **右键表头**可显示或隐藏列、将当前列左移或右移、打开“管理列…”或恢复默认布局。
+- **点击表头**可按该列排序。隐藏当前排序列后，列表会改按从左到右第一个可排序的可见列排序。
+
+| 显示方式 | 列 | 排序 |
+| --- | --- | --- |
+| 默认显示 | 名称、路径、大小、修改日期 | 支持 |
+| 可选 | 扩展名、类型、完整路径、主文件名、大小（字节） | 支持 |
+| 可选，仅按需读取可见行 | 创建日期、访问日期、属性 | 不支持 |
+
+“类型”将目录标为文件夹，文件按扩展名归类。“主文件名”只去掉最后一个扩展名，例如 `设计.v2.pdf` 显示为 `设计.v2`。
+
 ## 个性化
 
 点击右上角齿轮或按 Ctrl+, 打开“个性化”。主窗口随选择即时预览，点“取消”回到打开设置前的外观。“恢复默认”只重置外观选项。单独保存外观不会重新扫描磁盘。
 
-![个性化设置中的搜索栏高度和分类栏高度可以独立调整](docs/images/personalization.jpg)
+![个性化设置中的主题配色和高度选项](docs/images/personalization.jpg)
 
 - **主题配色**统一控制窗口、搜索框、表头、列表和强调色。可选 8 套预设，或选“系统色”跟随 Windows 强调色。外观模式可跟随系统，也可固定为浅色或深色。
 - **自定义**可从色谱中选色，或输入六位十六进制色值，例如 `#5619A5`。点主题配色右侧的铅笔可从当前颜色开始调整。预览满意后点击“应用配色”，再保存设置。切换到其他主题后仍会记住上次的自定义色。
 - FluentFind 根据色值生成浅色和深色两套背景及交替行颜色。对比度不足时会调整显示用的强调色亮度，输入的色值保持不变。交替行对比度可以再选关闭、轻柔、适中或明显。
-- **搜索栏高度**可调 32–72 px，默认 45 px。**分类栏高度**可调 28–60 px，默认保留原来的 47 px。两项都能拖动滑块或直接输入整数，互不影响。想多看几行结果，可以试试 [32 px 搜索栏搭配 30 px 分类栏](docs/images/compact-search.jpg)。
 
 | 主题 | 默认强调色 | 交替行对比度 | 主题 | 默认强调色 | 交替行对比度 |
 | --- | --- | --- | --- | --- | --- |
@@ -59,9 +76,20 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 | 青瓷 | 青碧 | 轻柔 | 紫藤 | 紫罗兰 | 适中 |
 | 松林 | 松绿 | 明显 | 石墨 | 石墨 | 明显 |
 
-- 默认按文件类型显示 Windows 图标，例如文件夹和本机 Altium 关联的 .PcbDoc、.SchDoc。图标由后台按需获取，最多缓存 256 个。为避免滚动时打开结果文件，程序和快捷方式也按类型显示，个别文件的自定义图标、缩略图和叠加标记不会显示。
-- 也可使用“彩色标签”或隐藏图标。列表有紧凑、标准、宽松三档行距。点击“全部位置”右侧的列表按钮可直接切换图标和行距，选择立即保存。
-- 关键词高亮、分类图标可以独立开关。窄窗口自动收起分类图标。升级时，若旧版主题与强调色曾单独搭配，按原强调色选择对应主题，保留已设置的行对比度、图标和行距。
+### 高度和图标
+
+拖动滑块或直接输入整数，每项都能独立调整。想多看几行结果，可以试试 [32 px 搜索栏搭配 30 px 分类栏](docs/images/compact-search.jpg)，再把列表行高调到 26 px。
+
+| 选项 | 调整范围 | 默认值 |
+| --- | --- | --- |
+| 搜索栏高度 | 32–72 px | 45 px |
+| 分类栏高度 | 28–60 px | 47 px |
+| 表头高度 | 24–56 px | 33 px |
+| 列表行高 | 22–60 px | 32 px |
+
+- 点击“全部位置”右侧的列表按钮，可快速切换紧凑（26 px）、标准（32 px）、宽松（40 px）三档行高，选择立即保存。升级后会保留原来的行高。
+- 默认按文件类型显示 Windows 图标，也可选“彩色标签”或隐藏图标。图标由后台按需获取，最多缓存 256 个。为避免滚动时打开结果文件，程序和快捷方式也按类型显示，个别文件的自定义图标、缩略图和叠加标记不会显示。
+- 关键词高亮、分类图标可以独立开关。窄窗口自动收起分类图标。若旧版主题与强调色曾单独搭配，升级后按原强调色选择对应主题，保留原来的行对比度和图标。
 
 界面参考了 [EverythingToolbar](https://github.com/srwi/EverythingToolbar) 的系统主题适配和 [Files 的外观设置](https://files.community/docs/customize-settings/appearance) 中的主题与配色选项。文件图标通过 Windows [SHGetFileInfoW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shgetfileinfow) 读取。
 
@@ -145,7 +173,7 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 | Esc | 保留查询并收起窗口 |
 | F1 / F5 | 搜索帮助、刷新结果 |
 
-支持按名称、路径、大小、修改日期排序。拖动名称和路径的分界线调列宽。右键可复制名称、路径或文件项目，也可以把结果拖到支持复制的窗口。
+右键点击搜索结果可复制名称、路径或文件项目，也可以把结果拖到支持复制的窗口。列的显示、排序和宽度调整见[结果列表](#结果列表)。
 
 ## 索引范围与隐私
 
@@ -175,6 +203,9 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 ```powershell
 # 离线验证真实 ZIP 的增量下载、整包回退、损坏拒绝及取消
 dotnet run --project tests/Updates -- artifacts
+# 检查 4,095 种非空列组合、列宽、排序回退及可见行的文件信息读取
+pwsh -NoProfile -File scripts/verify_columns.ps1
+pwsh -NoProfile -File scripts/verify_file_details.ps1
 # 在独立目录测试安装、回滚、占用和启动超时
 pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
 # 隔离验证开机启动项及 Setup 安装、覆盖和卸载
@@ -189,7 +220,7 @@ pwsh -NoProfile -File scripts/verify_runtime_download.ps1 -Live
 dotnet run --project tests/Updates -- artifacts --live
 ```
 
-发布后可用 PowerShell 7.7 或更高版本运行 `pwsh -NoProfile -File scripts\verify_themes.ps1`，验证旧版偏好迁移、搜索栏与分类栏高度、主题切换、配置读写和预设配色。运行 `pwsh -NoProfile -File scripts\verify_custom_colors.ps1` 检查自定义色在浅色与深色模式下的普通行、交替行、悬停、选中和关键词对比度。测试只使用内存中的样例偏好。
+发布后可用 PowerShell 7.7 或更高版本运行 `pwsh -NoProfile -File scripts\verify_themes.ps1`，验证旧版偏好迁移、四项高度设置、主题切换、配置读写和预设配色。运行 `pwsh -NoProfile -File scripts\verify_custom_colors.ps1` 检查自定义色在浅色与深色模式下的普通行、交替行、悬停、选中和关键词对比度。测试只使用内存中的样例偏好。
 
 运行 `pwsh -NoProfile -File scripts\verify_shortcuts.ps1` 检查快捷键配置迁移、匹配和冲突处理。运行 `pwsh -NoProfile -File scripts\verify_hotkey.ps1` 用两个仅消息窗口检查 Windows 热键占用、切换失败回滚及释放。两个脚本均不读写用户设置。
 

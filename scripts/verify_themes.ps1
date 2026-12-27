@@ -19,13 +19,15 @@ function ConvertFrom-ThemeFixture([string]$Json) {
 }
 
 function Assert-ThemeRoundTrip($Style) {
-    $target = ConvertFrom-ThemeFixture '{"SearchHeight":59,"CategoryHeight":39,"Pinyin":false,"MatchCase":true,"MatchPath":true,"Ntfs":true,"Shortcut":true,"Ratio":0.51,"Roots":["C:\\","E:\\"]}'
+    $target = ConvertFrom-ThemeFixture '{"SearchHeight":59,"CategoryHeight":39,"HeaderHeight":49,"RowHeight":37,"Pinyin":false,"MatchCase":true,"MatchPath":true,"Ntfs":true,"Shortcut":true,"Ratio":0.51,"Roots":["C:\\","E:\\"]}'
     $Style.Store($target)
     $read = ConvertFrom-ThemeFixture ([System.Text.Json.JsonSerializer]::Serialize($target, $preferences, $options))
     if (!$Style.Equals($appearance::Load($read)) -or $read.Compact -ne ($Style.Density -eq 'Compact') -or
         $read.Scheme -cne $Style.Scheme -or $read.Accent -cne $Style.Accent -or
         $read.CustomColor -cne $Style.CustomColor -or
         $read.SearchHeight -ne $Style.SearchHeight -or $read.CategoryHeight -ne $Style.CategoryHeight -or
+        $read.HeaderHeight -ne $Style.HeaderHeight -or $read.RowHeight -ne $Style.RowHeight -or
+        $read.Density -cne $Style.Density -or
         $read.Stripe -ne ($Style.RowContrast -gt 0) -or $read.RowContrast -ne $Style.RowContrast) {
         throw "Settings round trip failed for $Style"
     }
@@ -53,6 +55,7 @@ $style = $appearance::Load($legacy)
 if ($style.Scheme -cne 'Lilac' -or $style.Density -cne 'Compact' -or $style.IconStyle -cne 'System' -or
     $style.Theme -cne 'Dark' -or $style.Accent -cne 'Violet' -or $style.Highlight -or $style.CategoryIcons -or
     $style.SearchHeight -ne 61 -or $style.CategoryHeight -ne 47 -or
+    $style.HeaderHeight -ne 33 -or $style.RowHeight -ne 26 -or $style.IconSize -ne 16 -or
     !$style.Stripe -or $style.RowContrast -ne 1) { throw 'Legacy appearance migration failed' }
 Assert-ThemeRoundTrip $style
 $system = $appearance::Load((ConvertFrom-ThemeFixture '{"Scheme":"Classic","Accent":"System"}'))
@@ -64,7 +67,8 @@ Assert-ThemeRoundTrip $system
 $defaults = $appearance::Load((ConvertFrom-ThemeFixture '{}'))
 $invalid = ConvertFrom-ThemeFixture '{"Scheme":"?","Theme":"?","IconStyle":"?","Density":"?","Accent":"?","RowContrast":-1}'
 if (!$defaults.Equals($appearance::Load($invalid)) -or $defaults.Stripe -or $defaults.Scheme -cne 'Classic' -or
-    $defaults.CustomColor -cne '#0067B9' -or $defaults.SearchHeight -ne 45 -or $defaults.CategoryHeight -ne 47) {
+    $defaults.CustomColor -cne '#0067B9' -or $defaults.SearchHeight -ne 45 -or $defaults.CategoryHeight -ne 47 -or
+    $defaults.HeaderHeight -ne 33 -or $defaults.RowHeight -ne 32 -or $defaults.IconSize -ne 18) {
     throw 'Invalid appearance did not fall back to defaults'
 }
 
@@ -72,6 +76,10 @@ if ($appearance::MinSearchHeight -ne 32 -or $appearance::DefaultSearchHeight -ne
     $appearance::MaxSearchHeight -ne 72) { throw 'Unexpected search height limits' }
 if ($appearance::MinCategoryHeight -ne 28 -or $appearance::DefaultCategoryHeight -ne 47 -or
     $appearance::MaxCategoryHeight -ne 60) { throw 'Unexpected category height limits' }
+if ($appearance::MinHeaderHeight -ne 24 -or $appearance::DefaultHeaderHeight -ne 33 -or
+    $appearance::MaxHeaderHeight -ne 56) { throw 'Unexpected header height limits' }
+if ($appearance::MinRowHeight -ne 22 -or $appearance::DefaultRowHeight -ne 32 -or
+    $appearance::MaxRowHeight -ne 60) { throw 'Unexpected row height limits' }
 
 # Reset uses new Appearance(). Save its constructor defaults over non-default heights.
 $ctor = $appearance.GetConstructors()[0]
@@ -90,6 +98,40 @@ foreach ($search in $null, [int]::MinValue, 0, 31, 32, 33, 45, 71, 72, 73, [int]
         $expectedCategory = $category -in 28..60 ? $category : 47
         if ($style.SearchHeight -ne $expectedSearch -or $style.CategoryHeight -ne $expectedCategory) {
             throw "Incorrect independent heights for search='$search' category='$category'"
+        }
+        Assert-ThemeRoundTrip $style
+    }
+}
+
+# Legacy Density beats Compact, but an explicit pixel height overrides both.
+$oldSizes = @{ Compact = 26; Standard = 32; Roomy = 40 }
+$oldIcons = @{ Compact = 16; Standard = 18; Roomy = 22 }
+foreach ($density in $oldSizes.Keys) {
+    $old = ConvertFrom-ThemeFixture '{"Compact":true}'
+    $old.Density = $density
+    $style = $appearance::Load($old)
+    if ($style.RowHeight -ne $oldSizes[$density] -or $style.IconSize -ne $oldIcons[$density] -or
+        $style.Density -cne $density) { throw "Legacy $density layout changed" }
+    Assert-ThemeRoundTrip $style
+}
+$sizes = ConvertFrom-ThemeFixture '{"Density":"Roomy","Compact":true,"SearchHeight":67,"CategoryHeight":29}'
+foreach ($header in @([int]::MinValue) + (23..57) + [int]::MaxValue) {
+    $sizes.HeaderHeight = $header
+    $lastIcon = 0
+    foreach ($row in @([int]::MinValue) + (21..61) + [int]::MaxValue) {
+        $sizes.RowHeight = $row
+        $style = $appearance::Load($sizes)
+        $expectedHeader = $header -in 24..56 ? $header : 33
+        $expectedRow = $row -in 22..60 ? $row : 32
+        if ($style.HeaderHeight -ne $expectedHeader -or $style.RowHeight -ne $expectedRow -or
+            $style.SearchHeight -ne 67 -or $style.CategoryHeight -ne 29 -or !$defaults.SameExceptHeights($style)) {
+            throw "Incorrect independent heights for header=$header row=$row"
+        }
+        if ($row -in 22..60) {
+            if ($style.IconSize -lt $lastIcon -or $style.IconSize -notin 16..32 -or $style.IconSize -ge $row) {
+                throw "Invalid icon size at row height $row"
+            }
+            $lastIcon = $style.IconSize
         }
         Assert-ThemeRoundTrip $style
     }
@@ -123,10 +165,11 @@ $schemes = $schemeType::All
 if ($schemes.Count -ne 8 -or ($schemes.Id | Sort-Object -Unique).Count -ne 8 -or $schemes.Id -cnotcontains 'Classic') {
     throw 'Expected eight distinct theme schemes including Classic'
 }
-$custom = $appearance::Load((ConvertFrom-ThemeFixture '{"Scheme":"Custom","CustomColor":"  aBcDeF ","Accent":"Violet","RowContrast":3,"SearchHeight":56,"CategoryHeight":34}'))
+$custom = $appearance::Load((ConvertFrom-ThemeFixture '{"Scheme":"Custom","CustomColor":"  aBcDeF ","Accent":"Violet","RowContrast":3,"SearchHeight":56,"CategoryHeight":34,"HeaderHeight":29,"RowHeight":43}'))
 $edited = $custom.WithColor('0254bc')
 if ($custom.Accent -cne '#ABCDEF' -or $edited.Accent -cne '#0254BC' -or $edited.RowContrast -ne 3 -or
-    $edited.SearchHeight -ne 56 -or $edited.CategoryHeight -ne 34) {
+    $edited.SearchHeight -ne 56 -or $edited.CategoryHeight -ne 34 -or
+    $edited.HeaderHeight -ne 29 -or $edited.RowHeight -ne 43 -or $custom.SameExceptHeights($edited)) {
     throw 'Editing a custom color changed the original draft, row contrast or bar heights'
 }
 Assert-ThemeRoundTrip $edited
@@ -136,7 +179,9 @@ foreach ($id in $schemes.Id + 'System') {
     if ($preset.Scheme -cne $id -or $preset.CustomColor -cne '#0254BC' -or $back.Accent -cne '#0254BC' -or
         $back.Scheme -cne 'Custom' -or $back.RowContrast -ne 2 -or
         $preset.SearchHeight -ne 56 -or $preset.CategoryHeight -ne 34 -or
-        $back.SearchHeight -ne 56 -or $back.CategoryHeight -ne 34) {
+        $back.SearchHeight -ne 56 -or $back.CategoryHeight -ne 34 -or
+        $preset.HeaderHeight -ne 29 -or $preset.RowHeight -ne 43 -or
+        $back.HeaderHeight -ne 29 -or $back.RowHeight -ne 43) {
         throw "Switching through $id lost the last custom color or changed a bar height"
     }
     Assert-ThemeRoundTrip $preset

@@ -549,6 +549,48 @@ enum Order {
     Path,
     Size,
     Modified,
+    Extension,
+    Type,
+    FullPath,
+    Stem,
+}
+
+// Dotted directories, leading dots alone and trailing dots do not define
+// an extension. Leave the search language's ext: semantics unchanged.
+#[inline]
+fn file_parts<'a>(entry: &Entry, name: &'a str) -> (&'a str, &'a str) {
+    if entry.is_dir() {
+        return (name, "");
+    }
+    name.rsplit_once('.')
+        .filter(|(stem, ext)| !stem.is_empty() && !ext.is_empty())
+        .unwrap_or((name, ""))
+}
+
+#[inline]
+fn separator(dir: Parts<'_>) -> Option<u8> {
+    let last = if dir.tail.is_empty() {
+        dir.prefix
+    } else {
+        dir.tail
+    };
+    (!last.ends_with('\\')).then_some(b'\\')
+}
+
+// A parent can be a prefix of another parent. Compare the actual joined
+// bytes, including the separator, without allocating a path per comparison.
+fn full_path_bytes<'a>(
+    dir: Parts<'a>,
+    name: &'a str,
+    shared_prefix: bool,
+) -> impl Iterator<Item = u8> + 'a {
+    let prefix = if shared_prefix { "" } else { dir.prefix };
+    prefix
+        .bytes()
+        .chain(dir.tail.bytes())
+        .chain(separator(dir))
+        .chain(name.bytes())
+        .map(|b| b.to_ascii_lowercase())
 }
 
 impl Order {
@@ -557,7 +599,20 @@ impl Order {
             "path" => Self::Path,
             "size" => Self::Size,
             "modified" => Self::Modified,
+            "extension" => Self::Extension,
+            "type" => Self::Type,
+            "fullpath" => Self::FullPath,
+            "stem" => Self::Stem,
             _ => Self::Name,
+        }
+    }
+
+    #[inline]
+    fn name_key<'a>(self, entry: &Entry, name: &'a str) -> &'a str {
+        match self {
+            Self::Extension | Self::Type => file_parts(entry, name).1,
+            Self::Stem => file_parts(entry, name).0,
+            _ => name,
         }
     }
 
@@ -576,6 +631,19 @@ impl Order {
                 .parent(e)
                 .byte(0)
                 .map_or(0, |b| b.to_ascii_lowercase() as usize),
+            Self::FullPath => index
+                .parent(e)
+                .byte(0)
+                .unwrap_or(b'\\')
+                .to_ascii_lowercase() as usize,
+            // Stripping an extension never changes the first byte of the stem.
+            Self::Stem => name.bytes().next().unwrap_or(0).to_ascii_lowercase() as usize,
+            Self::Type if e.is_dir() => 0,
+            Self::Type | Self::Extension => {
+                let first = self.name_key(e, name).bytes().next().unwrap_or(0);
+                // UTF-8 never starts with 0xff. Reserve bin 0 for type=folder.
+                first.to_ascii_lowercase() as usize + usize::from(matches!(self, Self::Type))
+            }
             Self::Size => (64 - e.size.leading_zeros()) as usize,
             Self::Modified => (e.mtime >> 24).clamp(0, 255) as usize,
         }
@@ -586,7 +654,18 @@ impl Order {
         let b = &index.entries()[right as usize];
         let cmp = match self {
             Self::Name => b.is_dir().cmp(&a.is_dir()),
-            Self::Path if a.parent == b.parent => Ordering::Equal,
+            Self::Type if a.is_dir() != b.is_dir() => b.is_dir().cmp(&a.is_dir()),
+            Self::Extension | Self::Type | Self::Stem => fold_cmp(
+                self.name_key(a, index.name(a)),
+                self.name_key(b, index.name(b)),
+            ),
+            Self::Path | Self::FullPath if a.parent == b.parent => Ordering::Equal,
+            Self::FullPath => {
+                let (left, right) = (index.parent(a), index.parent(b));
+                let shared = std::ptr::eq(left.prefix, right.prefix);
+                full_path_bytes(left, index.name(a), shared)
+                    .cmp(full_path_bytes(right, index.name(b), shared))
+            }
             Self::Path => {
                 let a = index.parent(a);
                 let b = index.parent(b);
@@ -659,13 +738,14 @@ impl Bucket {
             return Some(());
         }
         let entry = |id: u32| &index.entries()[id as usize];
-        let text = |id: u32, by_path: bool| {
-            if by_path {
-                index.parent(entry(id))
+        let text = |id: u32, key: Order| {
+            let e = entry(id);
+            if matches!(key, Order::Path | Order::FullPath) {
+                index.parent(e)
             } else {
                 Parts {
                     prefix: "",
-                    tail: index.name(entry(id)),
+                    tail: key.name_key(e, index.name(e)),
                 }
             }
         };
@@ -674,7 +754,7 @@ impl Bucket {
             _ => (entry(id).mtime as u64) ^ (1 << 63),
         };
         let mut numeric = matches!(order, Order::Size | Order::Modified);
-        let mut by_path = matches!(order, Order::Path);
+        let mut text_key = if numeric { Order::Name } else { order };
         let mut shift = 0;
         let mut prefix = 0;
         if numeric {
@@ -692,7 +772,7 @@ impl Bucket {
         }
         if !numeric {
             loop {
-                let first = text(self.ids[0], by_path);
+                let first = text(self.ids[0], text_key);
                 let mut reference = String::new();
                 first.write(&mut reference);
                 let mut other = String::new();
@@ -702,7 +782,7 @@ impl Bucket {
                     if n & 8191 == 0 && cancelled() {
                         return None;
                     }
-                    let next = text(id, by_path);
+                    let next = text(id, text_key);
                     if std::ptr::eq(first.prefix, next.prefix)
                         && std::ptr::eq(first.tail, next.tail)
                     {
@@ -735,8 +815,10 @@ impl Bucket {
                 if !identical {
                     break;
                 }
-                if by_path {
-                    by_path = false;
+                if !matches!(text_key, Order::Name) {
+                    // All primary keys in the bin agree. The common secondary
+                    // key is the unmodified file name, including its extension.
+                    text_key = Order::Name;
                     continue;
                 }
                 // Original IDs are in ascending order, our final tie-breaker.
@@ -755,8 +837,19 @@ impl Bucket {
             let key = if numeric {
                 (number(id) >> shift) as u8
             } else {
-                text(id, by_path)
+                let parts = text(id, text_key);
+                parts
                     .byte(prefix)
+                    .or_else(|| {
+                        // For full paths the prefix scan stops at the shortest
+                        // parent. The next byte is a separator or, at a drive
+                        // root, the first byte of the name, not end-of-string.
+                        if matches!(text_key, Order::FullPath) {
+                            separator(parts).or_else(|| index.name(entry(id)).bytes().next())
+                        } else {
+                            None
+                        }
+                    })
                     .map_or(0, |b| b.to_ascii_lowercase())
             };
             groups[key as usize].push(id);
@@ -1624,6 +1717,119 @@ mod tests {
                 }
             }
         }
+    }
+
+    // Build independent, materialized reference keys only in tests. A unique
+    // timestamp per row lets us check even collisions in name and sort key.
+    fn check_column_pages(index: &Index, offsets: &[usize]) {
+        for sort in ["extension", "type", "stem", "fullpath"] {
+            let mut reference = Vec::new();
+            for (id, e) in index.entries().iter().enumerate() {
+                let name = index.name(e);
+                let ext = if e.is_dir() {
+                    ""
+                } else {
+                    std::path::Path::new(name)
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                };
+                let key = match sort {
+                    "fullpath" => index.path(e),
+                    "stem" if ext.is_empty() => name.to_owned(),
+                    "stem" => name[..name.len() - ext.len() - 1].to_owned(),
+                    _ => ext.to_owned(),
+                };
+                reference.push((
+                    sort == "type" && !e.is_dir(),
+                    key.to_ascii_lowercase(),
+                    name.to_ascii_lowercase(),
+                    id,
+                ));
+            }
+            reference.sort_unstable();
+            let mut cache = SearchCache::default();
+            let current = AtomicU64::new(1);
+            for desc in [false, true] {
+                if desc {
+                    reference.reverse();
+                }
+                let mut req = json!({"id":1,"sort":sort,"desc":desc,"limit":257});
+                for &offset in offsets {
+                    req["offset"] = json!(offset);
+                    let reply = cache.search(index, &req, &current).unwrap();
+                    assert_eq!(reply["total"], reference.len());
+                    let items = reply["items"].as_array().unwrap();
+                    assert_eq!(items.len(), (reference.len() - offset).min(257));
+                    for (i, item) in items.iter().enumerate() {
+                        let expected = &index.entries()[reference[offset + i].3];
+                        assert_eq!(
+                            item["modified"],
+                            expected.mtime,
+                            "sort={sort}, desc={desc}, row={}, expected {}",
+                            offset + i,
+                            index.path(expected)
+                        );
+                    }
+                    req["cmd"] = json!("page");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn column_sort_dotfiles_directories_and_ties() {
+        let mut index = Index::default();
+        for (i, (dir, name, folder)) in [
+            (r"C:\", "Z", false),
+            (r"C:\", ".gitignore", false),
+            (r"C:\", "a.txt", false),
+            (r"C:\a", "A.TXT", false),
+            (r"C:\a", "a.", false),
+            (r"C:\a", "a!.txt", false),
+            (r"C:\a", ".env.local", false),
+            (r"C:\a!", "a", false),
+            (r"C:\a\sub", "archive.tar.GZ", false),
+            (r"C:\z", "Z.gz", true),
+            (r"C:\z", "A.gz", true),
+            (r"\\server\share", "文件.文档", false),
+            (r"\\server\share", "文件", true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            index.insert(dir, name, 0, i as i64, folder);
+        }
+        check_column_pages(&index, &[0, 7, 1, 12, 13]);
+    }
+
+    #[test]
+    fn column_radix_preserves_global_order_at_parent_boundaries() {
+        let mut index = Index::default();
+        let common = format!("C:\\{}\\base", "共享路径".repeat(9));
+        let dirs = [
+            common.clone(),
+            format!("{common}!"),
+            format!("{common}\\sub"),
+            r"D:\".into(),
+            r"D:\z".into(),
+            r"D:\ab".into(),
+        ];
+        // Each drive, folder-only type group and mixed 't' extension group
+        // exceeds the 32K split threshold. Cross 64K to use multiple workers.
+        for i in 0..76_000u32 {
+            let mix = i.wrapping_mul(2_654_435_761);
+            let dir = &dirs[(i / 38_000 * 3 + mix % 3) as usize];
+            let folder = i % 2 == 0;
+            let suffix = if folder {
+                ".Folder"
+            } else {
+                [".txt", ".TX", ".tab", ".T中", ".TxT"][(mix % 5) as usize]
+            };
+            let name = format!("x{:04}{suffix}", mix % 4001);
+            index.insert(dir, &name, 0, i as i64, folder);
+        }
+        check_column_pages(&index, &[37_922, 0, 19_451, 69_888, 254, 75_990, 37_922]);
     }
 
     /// Run explicitly with cargo test --release million_entry_timing -- --ignored --nocapture.

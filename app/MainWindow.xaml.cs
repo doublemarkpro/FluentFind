@@ -95,6 +95,8 @@ public sealed partial class MainWindow : Window
             _prefs.Ntfs = false;
             _prefs.Roots = [Path.GetFullPath(args[2])];
         }
+        _columns = ColumnLayout.Load(_prefs);
+        _sort = _columns.ResolveSort(_sort);
         ApplyAppearance(Appearance.Load(_prefs));
         Root.ActualThemeChanged += (_,_) => RefreshColors();
         var queue = DispatcherQueue;
@@ -121,7 +123,6 @@ public sealed partial class MainWindow : Window
         Search.CandidateWindowBoundsChanged += (_, e) => _imeCandidates = e.Bounds.Width > 0 && e.Bounds.Height > 0;
         // Tunnel before TextBox consumes Esc. Leave IME and popup input alone.
         Root.PreviewKeyDown += OnKey;
-        ResizeName.DragCompleted += (_,_) => SavePreferences();
         Root.Loaded += OnRootLoaded;
         Closed += (_,_) =>
         {
@@ -453,7 +454,7 @@ public sealed partial class MainWindow : Window
         _highlight = !On(RegexSwitch) && q.Length > 0 && q.IndexOfAny([':', ' ', '*','?', '!', '"','\\']) < 0 ? q : "";
         _fetching.Clear();
         _engine?.Send(new {
-            cmd="search", id=++_id, q, kind=_kind, sort=_sort, desc=_desc, scope=_scope,
+            cmd="search", id=++_id, q, kind=_kind, sort=_sort == "bytes" ? "size" : _sort, desc=_desc, scope=_scope,
             @case=On(CaseSwitch), path=On(PathSwitch), regex=On(RegexSwitch), pinyin=On(PinyinSwitch),
             offset=_top / PageSize * PageSize, limit=PageSize
         });
@@ -527,25 +528,6 @@ public sealed partial class MainWindow : Window
             ((Border)grid.Children[1]).Background = selected ? _colors.Accent : null;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, selected ? "已选择" : "");
         }
-    }
-    void UpdateHeaders()
-    {
-        foreach (var (head,label) in new[] { (NameHead,"名称"),(PathHead,"路径"),(SizeHead,"大小"),(TimeHead,"修改日期") })
-        {
-            var panel = new StackPanel { Orientation=Orientation.Horizontal, Spacing=6 };
-            panel.Children.Add(new TextBlock { Text=label, FontSize=12, VerticalAlignment=VerticalAlignment.Center });
-            if ((string)head.Tag == _sort)
-                panel.Children.Add(new FontIcon { Glyph=_desc ? "\uE70D" : "\uE70E", FontSize=10 });
-            head.Content = panel;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(head, label);
-        }
-    }
-    void SortClicked(object sender, RoutedEventArgs e)
-    {
-        string next = (string)((Button)sender).Tag;
-        _desc = _sort == next ? !_desc : next is "size" or "modified";
-        _sort = next;
-        UpdateHeaders(); Query(false);
     }
     void RetryClicked(object sender, RoutedEventArgs e) => Connect();
     void ReloadClicked(object sender, RoutedEventArgs e) => Query(true,true);

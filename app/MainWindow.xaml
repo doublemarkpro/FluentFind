@@ -84,6 +84,9 @@
                 <Setter Property="Margin" Value="0,0,0,2"/>
             </Style>
             <Style x:Key="Column" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
                 <Setter Property="Padding" Value="12,0"/>
                 <Setter Property="HorizontalAlignment" Value="Stretch"/>
                 <Setter Property="VerticalAlignment" Value="Stretch"/>
@@ -187,23 +190,21 @@
             </Grid>
         </Grid>
         <Border Grid.Row="2" Margin="0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1" Background="{ThemeResource ResultSurface}">
-            <Grid RowDefinitions="33,*,Auto">
-                <Grid Background="{ThemeResource HeaderSurface}">
-                    <Grid x:Name="Header" ColumnDefinitions="*,*,104,158" Margin="7,1,17,1">
-                        <Button Style="{StaticResource Column}" x:Name="NameHead" Tag="name" Content="名称" Click="SortClicked"/>
-                        <Button Grid.Column="1" Style="{StaticResource Column}" x:Name="PathHead" Tag="path" Content="路径" Click="SortClicked"/>
-                        <Button Grid.Column="2" Style="{StaticResource Column}" x:Name="SizeHead" Tag="size" Content="大小" HorizontalContentAlignment="Right" Click="SortClicked"/>
-                        <Button Grid.Column="3" Style="{StaticResource Column}" x:Name="TimeHead" Tag="modified" Content="修改日期" Click="SortClicked"/>
-                        <Border Width="1" Height="15" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Grid.Column="1" HorizontalAlignment="Left"/>
-                        <Border Width="1" Height="15" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Grid.Column="2" HorizontalAlignment="Left"/>
-                        <Border Width="1" Height="15" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Grid.Column="3" HorizontalAlignment="Left"/>
-                        <Thumb x:Name="ResizeName" Grid.ColumnSpan="2" Width="10" HorizontalAlignment="Left" Opacity="0" DragDelta="ResizeColumn" IsTabStop="False"/>
+            <Grid RowDefinitions="Auto,*,Auto,Auto">
+                <Grid x:Name="HeaderBar" Background="{ThemeResource HeaderSurface}" RightTapped="HeaderRightTapped">
+                    <Grid x:Name="Header" HorizontalAlignment="Left" Margin="7,1,17,1">
+                        <Grid.RenderTransform><TranslateTransform x:Name="HeaderShift"/></Grid.RenderTransform>
                     </Grid>
                     <Border Height="1" VerticalAlignment="Bottom" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
                 </Grid>
                 <Grid Grid.Row="1" x:Name="Viewport" Background="Transparent" SizeChanged="ViewportChanged" PointerWheelChanged="WheelChanged">
-                    <StackPanel x:Name="Rows" Margin="0,2,0,0"/>
-                    <ScrollBar x:Name="Scroller" Orientation="Vertical" Width="15" HorizontalAlignment="Right" SmallChange="1" Minimum="0" ValueChanged="ScrollChanged"/>
+                    <Grid x:Name="RowClip">
+                        <StackPanel x:Name="Rows" HorizontalAlignment="Left" Margin="0,2,0,0">
+                            <StackPanel.RenderTransform><TranslateTransform x:Name="RowShift"/></StackPanel.RenderTransform>
+                        </StackPanel>
+                    </Grid>
+                    <ScrollBar x:Name="Scroller" Orientation="Vertical" Width="15" HorizontalAlignment="Right" IndicatorMode="MouseIndicator"
+                               AutomationProperties.Name="垂直滚动结果" SmallChange="1" Minimum="0" ValueChanged="ScrollChanged"/>
                     <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="530" Margin="24">
                         <ProgressRing x:Name="Busy" IsActive="True" Width="33" Height="33" Margin="0,0,0,6"/>
                         <FontIcon x:Name="EmptyIcon" Glyph="&#xE721;" FontSize="36" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="0,0,0,6"/>
@@ -212,7 +213,10 @@
                         <Button x:Name="Retry" Content="重试" HorizontalAlignment="Center" Click="RetryClicked" Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
-                <InfoBar x:Name="Notice" Grid.Row="2" IsOpen="False" Severity="Informational" Margin="6,2,6,6"/>
+                <ScrollBar x:Name="ColumnScroller" Grid.Row="2" Orientation="Horizontal" Minimum="0" Height="15"
+                           IndicatorMode="MouseIndicator" AutomationProperties.Name="横向滚动结果列"
+                           SmallChange="48" ValueChanged="ScrollColumns" Visibility="Collapsed"/>
+                <InfoBar x:Name="Notice" Grid.Row="3" IsOpen="False" Severity="Informational" Margin="6,2,6,6"/>
             </Grid>
         </Border>
         <Grid Grid.Row="3" Height="34" Margin="19,0,12,0" ColumnDefinitions="Auto,*,Auto">

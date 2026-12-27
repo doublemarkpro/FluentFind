@@ -20,36 +20,75 @@ public sealed partial class ResultRow : UserControl
         PointerExited += (_, _) => { _over = false; UpdateColor(); };
         Fields.Visibility = Visibility.Collapsed;
     }
-    internal void Layout(double nameWidth, double dateWidth, Appearance style, Palette colors)
+    ResultColumn[] _columns = [];
+    readonly List<(ResultColumn Column, TextBlock Cell)> _cells = [];
+    bool _hasName, _hasDetails;
+    CancellationTokenSource? _reading;
+
+    internal void Layout(ResultColumn[] columns, double[] widths, Appearance style, Palette colors)
     {
         int height = style.RowHeight;
+        bool rebuild = _columns != columns;
+        if (rebuild)
+        {
+            _columns = columns;
+            _cells.Clear();
+            while (Fields.Children.Count > 1) Fields.Children.RemoveAt(Fields.Children.Count - 1);
+            Fields.ColumnDefinitions.Clear();
+            _hasName = false;
+            _hasDetails = false;
+            for (int i = 0; i < columns.Length; i++)
+            {
+                var c = columns[i];
+                Fields.ColumnDefinitions.Add(new ColumnDefinition());
+                if (c.Id == "name")
+                {
+                    Grid.SetColumn(NameCell, i);
+                    _hasName = true;
+                    continue;
+                }
+                var cell = new TextBlock
+                {
+                    TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = c.Numeric ? new Thickness(4,0,12,0) : new Thickness(12,0,6,0),
+                    TextAlignment = c.Numeric ? TextAlignment.Right : TextAlignment.Left,
+                    Foreground = colors.Detail
+                };
+                Grid.SetColumn(cell, i);
+                Fields.Children.Add(cell);
+                _cells.Add((c, cell));
+                _hasDetails |= c.Detail;
+            }
+            NameCell.Visibility = _hasName ? Visibility.Visible : Visibility.Collapsed;
+        }
         if (_colors != colors)
         {
             _colors = colors;
             Marker.Background = colors.Accent;
             Filename.Foreground = colors.Text;
-            DirectoryName.Foreground = Bytes.Foreground = Modified.Foreground = colors.Detail;
+            foreach (var (_, cell) in _cells) cell.Foreground = colors.Detail;
         }
-        var scale = XamlRoot?.RasterizationScale ?? 1;
-        bool rebind = style.IconStyle != _appearance.IconStyle || height != _appearance.RowHeight || _scale != scale;
+        double scale = XamlRoot?.RasterizationScale ?? 1;
+        bool iconChanged = style.IconStyle != _appearance.IconStyle || style.IconSize != _appearance.IconSize || _scale != scale;
         _appearance = style;
         _scale = scale;
         IconSlot.Width = IconSlot.Height = style.IconSize;
         IconSlot.Visibility = style.IconStyle == "None" ? Visibility.Collapsed : Visibility.Visible;
         NameCell.ColumnSpacing = style.IconStyle == "None" ? 0 : 10;
-        if (rebind) SetIcon();
+        if (rebuild) SetContent();
+        else if (iconChanged) SetIcon();
         UpdateColor();
-        Fields.ColumnDefinitions[0].Width = new GridLength(nameWidth);
-        Fields.ColumnDefinitions[3].Width = new GridLength(dateWidth);
+        for (int i = 0; i < widths.Length; i++) Fields.ColumnDefinitions[i].Width = new GridLength(widths[i]);
         Height = height;
-        Filename.FontSize = height switch { 26 => 12.5, 40 => 14.5, _ => 13.5 };
-        DirectoryName.FontSize = Bytes.FontSize = Modified.FontSize = height switch { 26 => 12, 40 => 13.5, _ => 13 };
-        Modified.Visibility = dateWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Filename.FontSize = height switch { <= 26 => 12.5, >= 40 => 14.5, _ => 13.5 };
+        foreach (var (_, cell) in _cells)
+            cell.FontSize = height switch { <= 26 => 12, >= 40 => 13.5, _ => 13 };
     }
     void SetIcon()
     {
-        if (_data != null)
+        if (_hasName && _data != null)
             ShellIcons.Set(IconSlot, _data.Name, _data.Folder, _appearance.IconStyle);
+        else ShellIcons.Cancel(IconSlot);
     }
     void UpdateColor()
     {
@@ -64,14 +103,30 @@ public sealed partial class ResultRow : UserControl
             || (_data == null) != (item == null);
         Index = index;
         _selected = selected;
-        bool sameContent = _data == item && _highlight == highlight;
+        // A refresh may change attributes or access time without changing any indexed field.
+        bool sameContent = (_hasDetails ? ReferenceEquals(_data, item) : _data == item) && _highlight == highlight;
         _data = item; _highlight = highlight;
         if (changed) UpdateColor();
         if (sameContent) return;
         Fields.Visibility = item == null ? Visibility.Collapsed : Visibility.Visible;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, item?.FullPath ?? "");
-        ToolTipService.SetToolTip(this, item?.FullPath);
-        if (item == null) { ShellIcons.Cancel(IconSlot); return; }
+        SetContent();
+    }
+
+    void SetContent()
+    {
+        _reading?.Cancel();
+        _reading = null;
+        SetIcon();
+        var item = _data;
+        var fullPath = item?.FullPath;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, fullPath ?? "");
+        ToolTipService.SetToolTip(this, fullPath);
+        if (item == null) return;
+        foreach (var (column, cell) in _cells)
+            cell.Text = column.Detail ? "…" : column.Format(item);
+        if (_hasDetails) _ = ReadDetails(fullPath!);
+        if (!_hasName) return;
+        string highlight = _highlight;
         var pos = highlight.Length == 0 ? -1 : item.Name.IndexOf(highlight, StringComparison.OrdinalIgnoreCase);
         Filename.Inlines.Clear();
         if (pos < 0) Filename.Text = item.Name;
@@ -84,9 +139,26 @@ public sealed partial class ResultRow : UserControl
                 Foreground = _colors?.Match });
             Filename.Inlines.Add(new Run { Text = item.Name[(pos+highlight.Length)..] });
         }
-        DirectoryName.Text = item.Dir;
-        Bytes.Text = item.DisplaySize;
-        Modified.Text = item.Date;
-        SetIcon();
+    }
+
+    async Task ReadDetails(string fullPath)
+    {
+        using var request = new CancellationTokenSource();
+        _reading = request;
+        try
+        {
+            var details = await FileDetailLoader.ReadAsync(fullPath, request.Token);
+            // The viewport can recycle the same control before a disk responds.
+            if (_reading != request || request.IsCancellationRequested) return;
+            foreach (var (column, cell) in _cells)
+                if (column.Detail) cell.Text = column.Id switch
+                {
+                    "created" => details.Created,
+                    "accessed" => details.Accessed,
+                    _ => details.Attributes
+                };
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally { if (_reading == request) _reading = null; }
     }
 }
