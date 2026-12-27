@@ -111,6 +111,7 @@ internal sealed class Preferences
     public string IconStyle { get; set; } = "System";
     public string? Accent { get; set; }
     public string? CustomColor { get; set; }
+    public bool SyncAppIcon { get; set; }
     public int SearchHeight { get; set; } = Appearance.DefaultSearchHeight;
     public int CategoryHeight { get; set; } = Appearance.DefaultCategoryHeight;
     public int HeaderHeight { get; set; } = Appearance.DefaultHeaderHeight;

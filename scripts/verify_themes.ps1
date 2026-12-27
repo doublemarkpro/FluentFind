@@ -20,11 +20,12 @@ function ConvertFrom-ThemeFixture([string]$Json) {
 
 function Assert-ThemeRoundTrip($Style) {
     $target = ConvertFrom-ThemeFixture '{"SearchHeight":59,"CategoryHeight":39,"HeaderHeight":49,"RowHeight":37,"Pinyin":false,"MatchCase":true,"MatchPath":true,"Ntfs":true,"Shortcut":true,"Ratio":0.51,"Roots":["C:\\","E:\\"]}'
+    $target.SyncAppIcon = !$Style.SyncAppIcon
     $Style.Store($target)
     $read = ConvertFrom-ThemeFixture ([System.Text.Json.JsonSerializer]::Serialize($target, $preferences, $options))
     if (!$Style.Equals($appearance::Load($read)) -or $read.Compact -ne ($Style.Density -eq 'Compact') -or
         $read.Scheme -cne $Style.Scheme -or $read.Accent -cne $Style.Accent -or
-        $read.CustomColor -cne $Style.CustomColor -or
+        $read.CustomColor -cne $Style.CustomColor -or $read.SyncAppIcon -ne $Style.SyncAppIcon -or
         $read.SearchHeight -ne $Style.SearchHeight -or $read.CategoryHeight -ne $Style.CategoryHeight -or
         $read.HeaderHeight -ne $Style.HeaderHeight -or $read.RowHeight -ne $Style.RowHeight -or
         $read.Density -cne $Style.Density -or
@@ -56,7 +57,7 @@ if ($style.Scheme -cne 'Lilac' -or $style.Density -cne 'Compact' -or $style.Icon
     $style.Theme -cne 'Dark' -or $style.Accent -cne 'Violet' -or $style.Highlight -or $style.CategoryIcons -or
     $style.SearchHeight -ne 61 -or $style.CategoryHeight -ne 47 -or
     $style.HeaderHeight -ne 33 -or $style.RowHeight -ne 26 -or $style.IconSize -ne 16 -or
-    !$style.Stripe -or $style.RowContrast -ne 1) { throw 'Legacy appearance migration failed' }
+    !$style.Stripe -or $style.RowContrast -ne 1 -or $style.SyncAppIcon) { throw 'Legacy appearance migration failed' }
 Assert-ThemeRoundTrip $style
 $system = $appearance::Load((ConvertFrom-ThemeFixture '{"Scheme":"Classic","Accent":"System"}'))
 if ($system.Scheme -cne 'System' -or $system.Accent -cne 'System' -or $system.RowContrast -ne 2) {
@@ -84,7 +85,7 @@ if ($appearance::MinRowHeight -ne 22 -or $appearance::DefaultRowHeight -ne 32 -o
 # Reset uses new Appearance(). Save its constructor defaults over non-default heights.
 $ctor = $appearance.GetConstructors()[0]
 $reset = $ctor.Invoke([object[]]$ctor.GetParameters().DefaultValue)
-if (!$reset.Equals($defaults)) { throw 'Reset differs from a fresh appearance' }
+if ($reset.SyncAppIcon -or !$reset.Equals($defaults)) { throw 'Reset differs from a fresh appearance' }
 Assert-ThemeRoundTrip $reset
 
 # Omit missing properties from the fixture. Each invalid height must fall back independently.
@@ -165,6 +166,21 @@ $schemes = $schemeType::All
 if ($schemes.Count -ne 8 -or ($schemes.Id | Sort-Object -Unique).Count -ne 8 -or $schemes.Id -cnotcontains 'Classic') {
     throw 'Expected eight distinct theme schemes including Classic'
 }
+# Icon sync is independent of the palette. Toggling it must reach the preview.
+$synced = $appearance::Load((ConvertFrom-ThemeFixture '{"SyncAppIcon":true}'))
+if (!$synced.SyncAppIcon -or $defaults.SameExceptHeights($synced)) { throw 'Icon sync preference ignored' }
+foreach ($source in $defaults, $synced) {
+    foreach ($id in $schemes.Id + 'System') {
+        $selected = $source.WithScheme($id)
+        $recolored = $selected.WithColor('#654ABC')
+        if ($selected.SyncAppIcon -ne $source.SyncAppIcon -or $recolored.SyncAppIcon -ne $source.SyncAppIcon) {
+            throw "Switching to $id or editing its color changed icon sync"
+        }
+        Assert-ThemeRoundTrip $selected
+        Assert-ThemeRoundTrip $recolored
+    }
+}
+
 $custom = $appearance::Load((ConvertFrom-ThemeFixture '{"Scheme":"Custom","CustomColor":"  aBcDeF ","Accent":"Violet","RowContrast":3,"SearchHeight":56,"CategoryHeight":34,"HeaderHeight":29,"RowHeight":43}'))
 $edited = $custom.WithColor('0254bc')
 if ($custom.Accent -cne '#ABCDEF' -or $edited.Accent -cne '#0254BC' -or $edited.RowContrast -ne 3 -or

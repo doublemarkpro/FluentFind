@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 using Windows.System;
 using Windows.UI;
@@ -73,11 +72,7 @@ public sealed partial class MainWindow : Window
             () => DispatcherQueue.TryEnqueue(ExitFromTray),
             () => DispatcherQueue.TryEnqueue(TrayUnavailable));
         AppWindow.Closing += WindowClosing;
-        if (File.Exists(icon))
-        {
-            AppWindow.SetIcon(icon);
-            AppLogo.Source = new BitmapImage(new Uri(Path.Join(AppContext.BaseDirectory,"Assets","Logo.png")));
-        }
+        _windowIcons = new WindowIcons(WindowNative.GetWindowHandle(this));
         var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96d;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int w = Math.Min((int)(1100*scale), (int)(area.Width*.94));
@@ -131,6 +126,7 @@ public sealed partial class MainWindow : Window
             _colors.SystemColors.ColorValuesChanged -= SystemColorsChanged;
             _debounce.Stop(); _scrollDelay.Stop(); _resync.Stop();
             _tray.Dispose();
+            _windowIcons.Dispose();
             _shortcut.Dispose();
             _engine?.Dispose();
             _prefs.Save();
@@ -157,6 +153,7 @@ public sealed partial class MainWindow : Window
         {
             if (_closed || Root.XamlRoot.RasterizationScale == _scale) return;
             SizeTitleStrip();
+            RefreshAppIcon();
             LayoutRows();
         };
         if (!_started) StartServices();

@@ -15,6 +15,8 @@ internal sealed class TrayIcon(nint hwnd, string iconPath, Action open, Action s
     static readonly uint TaskbarCreated = RegisterWindowMessageW("TaskbarCreated");
     SubclassProc? _procedure;
     NotifyData _data;
+    Func<int,nint>? _source;
+    int _pixels;
     string? _shortcut;
     bool _added;
     internal bool EndingSession { get; private set; }
@@ -56,7 +58,8 @@ internal sealed class TrayIcon(nint hwnd, string iconPath, Action open, Action s
     static extern uint RegisterWindowMessageW(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern nint LoadImageW(nint instance, string path, uint type, int cx, int cy, uint flags);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [DllImport("user32.dll")] static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] static extern bool DestroyIcon(nint icon);
     [DllImport("user32.dll")] static extern nint CreatePopupMenu();
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -66,31 +69,74 @@ internal sealed class TrayIcon(nint hwnd, string iconPath, Action open, Action s
     [DllImport("user32.dll")] static extern bool PostMessageW(nint h, uint msg, nuint w, nint l);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint h);
 
+    // The factory transfers ownership of a fresh HICON. Keep the factory
+    // across disable/re-enable, but never register a disabled tray icon.
+    internal void SetIconSource(Func<int,nint>? source)
+    {
+        _source = source;
+        _pixels = 0;
+        if (_added && !Ensure(_shortcut)) unavailable();
+    }
+
+    nint CreateIcon(int pixels)
+    {
+        if (_source != null)
+        {
+            try
+            {
+                var icon = _source(pixels);
+                if (icon != 0) return icon;
+            }
+            catch (Exception) { /* Keep the tray reachable if theme rendering fails. */ }
+        }
+        return LoadImageW(0, iconPath, 1, pixels, pixels, 0x10); // IMAGE_ICON, LR_LOADFROMFILE
+    }
+
     public bool Ensure(string? shortcut)
     {
         if (hwnd == 0 || TaskbarCreated == 0) return false;
-        if (_data.IconHandle == 0)
-        {
-            // IMAGE_ICON, SM_CXSMICON / SM_CYSMICON, LR_LOADFROMFILE.
-            var icon = LoadImageW(0, iconPath, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0x10);
-            if (icon == 0) return false;
-            _data = new NotifyData { Size = (uint)Marshal.SizeOf<NotifyData>(), Window = hwnd, Id = IconId,
-                Flags = Message | Icon | Tip | ShowTip, CallbackMessage = Callback, IconHandle = icon };
-        }
         if (_procedure == null)
         {
             SubclassProc proc = Process;
-            if (!SetWindowSubclass(hwnd, proc, SubclassId, 0)) { Dispose(); return false; }
+            if (!SetWindowSubclass(hwnd, proc, SubclassId, 0)) return false;
             _procedure = proc;
         }
+        if (_data.IconHandle == 0)
+            _data = new NotifyData { Size = (uint)Marshal.SizeOf<NotifyData>(), Window = hwnd, Id = IconId,
+                Flags = Message | Icon | Tip | ShowTip, CallbackMessage = Callback };
         _shortcut = shortcut;
         _data.Tooltip = shortcut == null ? "FluentFind · 打开搜索" : $"FluentFind · 唤起搜索 ({shortcut})";
-        if (_added && Shell_NotifyIconW(Modify, ref _data)) return true;
-        _added = Shell_NotifyIconW(Add, ref _data);
-        _data.Version = 4;
-        if (_added && Shell_NotifyIconW(SetVersion, ref _data)) return true;
+        // Use the system tray's small-icon metric, independent of the monitor
+        // containing the search window. Keep the old HICON until Shell accepts its replacement.
+        int pixels = GetSystemMetricsForDpi(49, GetDpiForSystem());
+        if (pixels <= 0) pixels = 16;
+        var previous = _data.IconHandle;
+        nint next = _pixels != pixels ? CreateIcon(pixels) : 0;
+        if (next != 0)
+        {
+            _data.IconHandle = next;
+            if (Publish())
+            {
+                _pixels = pixels;
+                if (previous != 0 && previous != next) DestroyIcon(previous);
+                return true;
+            }
+            _data.IconHandle = previous;
+            if (next != previous) DestroyIcon(next);
+        }
+        if (previous != 0 && Publish()) return true;
         Dispose();
         return false;
+    }
+
+    bool Publish()
+    {
+        if (_added && Shell_NotifyIconW(Modify, ref _data)) return true;
+        if (!Shell_NotifyIconW(Add, ref _data)) return false;
+        _data.Version = 4;
+        _added = Shell_NotifyIconW(SetVersion, ref _data);
+        if (!_added) Shell_NotifyIconW(Delete, ref _data);
+        return _added;
     }
 
     nint Process(nint h, uint msg, nuint w, nint l, nuint id, nuint data)
@@ -104,7 +150,11 @@ internal sealed class TrayIcon(nint hwnd, string iconPath, Action open, Action s
             }
             return 0;
         }
-        if (msg == TaskbarCreated && _added && !Ensure(_shortcut)) unavailable();
+        if (msg == TaskbarCreated && _added)
+        {
+            _pixels = 0;
+            if (!Ensure(_shortcut)) unavailable();
+        }
         if (msg == QueryEndSession) EndingSession = true;
         if (msg == EndSession) EndingSession = w != 0;
         if (msg == NcDestroy) Dispose();
@@ -150,6 +200,7 @@ internal sealed class TrayIcon(nint hwnd, string iconPath, Action open, Action s
         _added = false;
         if (_data.IconHandle != 0) DestroyIcon(_data.IconHandle);
         _data = default;
+        _pixels = 0;
         if (_procedure != null && RemoveWindowSubclass(hwnd, _procedure, SubclassId)) _procedure = null;
     }
 }

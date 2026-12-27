@@ -33,14 +33,23 @@
         <ScrollViewer Grid.Row="1" x:Name="Body" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" IsTabStop="False">
             <Grid Margin="0,0,6,0">
-                <StackPanel x:Name="Look" Spacing="6">
+                <StackPanel x:Name="Look" Spacing="5">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="外观模式" Style="{StaticResource Caption}"/>
                         <StackPanel Grid.Column="1" x:Name="Themes" Orientation="Horizontal" Spacing="4"/>
                     </Grid>
-                    <Grid ColumnDefinitions="*,Auto" Height="28">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Height="28" ColumnSpacing="12">
                         <TextBlock Text="主题配色" Style="{StaticResource Caption}"/>
-                        <Button x:Name="EditColor" Grid.Column="1" Click="EditThemeColor" Padding="8,0" MinHeight="0"
+                        <CheckBox x:Name="SyncIcon" Grid.Column="1" MinWidth="0" MinHeight="0" VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center" Padding="8,0,0,0"
+                                  AutomationProperties.Name="应用图标跟随主题色"
+                                  ToolTipService.ToolTip="同步更改运行时的任务栏、托盘和标题栏图标。关闭后使用默认蓝色。">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Image x:Name="IconSwatch" Width="18" Height="18"/>
+                                <TextBlock Text="应用图标跟随主题色" VerticalAlignment="Center" FontSize="13"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <Button x:Name="EditColor" Grid.Column="2" Click="EditThemeColor" Padding="8,0" MinHeight="0"
                                 VerticalAlignment="Stretch" ToolTipService.ToolTip="选择颜色或输入十六进制色值，自动生成整套配色">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <Border x:Name="SeedSwatch" CornerRadius="6" Width="12" Height="12" VerticalAlignment="Center"
@@ -220,7 +229,7 @@
                             Padding="16" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                         <StackPanel Spacing="14">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                <Image Source="ms-appx:///Assets/Logo.png" Width="42" Height="42"/>
+                                <Image x:Name="UpdateLogo" Width="42" Height="42"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <TextBlock Text="FluentFind" FontSize="18" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="UpdateVersion" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

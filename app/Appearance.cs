@@ -15,7 +15,7 @@ internal sealed record Appearance(string Theme = "Default",
     int RowContrast = 0, bool CategoryIcons = true, string Scheme = "Classic",
     string CustomColor = "#0067B9", int SearchHeight = Appearance.DefaultSearchHeight,
     int CategoryHeight = Appearance.DefaultCategoryHeight, int HeaderHeight = Appearance.DefaultHeaderHeight,
-    int RowHeight = Appearance.DefaultRowHeight)
+    int RowHeight = Appearance.DefaultRowHeight, bool SyncAppIcon = false)
 {
     public const int MinSearchHeight = 32, DefaultSearchHeight = 45, MaxSearchHeight = 72;
     public const int MinCategoryHeight = 28, DefaultCategoryHeight = 47, MaxCategoryHeight = 60;
@@ -85,7 +85,8 @@ internal sealed record Appearance(string Theme = "Default",
             p.SearchHeight is >= MinSearchHeight and <= MaxSearchHeight ? p.SearchHeight : DefaultSearchHeight,
             p.CategoryHeight is >= MinCategoryHeight and <= MaxCategoryHeight ? p.CategoryHeight : DefaultCategoryHeight,
             p.HeaderHeight is >= MinHeaderHeight and <= MaxHeaderHeight ? p.HeaderHeight : DefaultHeaderHeight,
-            rowHeight is >= MinRowHeight and <= MaxRowHeight ? rowHeight : DefaultRowHeight);
+            rowHeight is >= MinRowHeight and <= MaxRowHeight ? rowHeight : DefaultRowHeight,
+            p.SyncAppIcon);
     }
 
     public void Store(Preferences p)
@@ -93,6 +94,7 @@ internal sealed record Appearance(string Theme = "Default",
         p.Theme = Theme;
         p.Accent = Accent;
         p.CustomColor = CustomColor;
+        p.SyncAppIcon = SyncAppIcon;
         p.SearchHeight = SearchHeight;
         p.CategoryHeight = CategoryHeight;
         p.HeaderHeight = HeaderHeight;
@@ -270,6 +272,7 @@ public sealed partial class MainWindow
         AppWindow.TitleBar.ButtonHoverBackgroundColor = Palette.Tint(dark ? Colors.White : Colors.Black, 24);
         var scheme = _colors.Resolve(_appearance);
         _colors.Update(_appearance, scheme, dark);
+        RefreshAppIcon();
         FrameTint.Background = _colors.Frame;
         SearchSymbol.Foreground = FocusLine.Background = _colors.Accent;
         // WinUI uses white text for selections in either appearance mode.

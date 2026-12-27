@@ -1,4 +1,4 @@
-# FluentFind 0.9.0
+# FluentFind 0.9.1
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
@@ -63,9 +63,10 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 点击右上角齿轮或按 Ctrl+, 打开“个性化”。主窗口随选择即时预览，点“取消”回到打开设置前的外观。“恢复默认”只重置外观选项。单独保存外观不会重新扫描磁盘。
 
-![个性化设置中的主题配色和高度选项](docs/images/personalization.jpg)
+![个性化设置中的应用图标跟随主题色、配色和高度选项](docs/images/icon-sync.png)
 
 - **主题配色**统一控制窗口、搜索框、表头、列表和强调色。可选 8 套预设，或选“系统色”跟随 Windows 强调色。外观模式可跟随系统，也可固定为浅色或深色。
+- **应用图标跟随主题色**默认关闭。勾选后，预设主题、系统强调色和自定义色都能同步到运行中的窗口、系统托盘和标题栏。关闭后恢复默认蓝色。应用图标与搜索结果中的文件图标分别设置。
 - **自定义**可从色谱中选色，或输入六位十六进制色值，例如 `#5619A5`。点主题配色右侧的铅笔可从当前颜色开始调整。预览满意后点击“应用配色”，再保存设置。切换到其他主题后仍会记住上次的自定义色。
 - FluentFind 根据色值生成浅色和深色两套背景及交替行颜色。对比度不足时会调整显示用的强调色亮度，输入的色值保持不变。交替行对比度可以再选关闭、轻柔、适中或明显。
 
@@ -75,6 +76,10 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 | 海风 | 天青 | 适中 | 樱花 | 玫瑰 | 轻柔 |
 | 青瓷 | 青碧 | 轻柔 | 紫藤 | 紫罗兰 | 适中 |
 | 松林 | 松绿 | 明显 | 石墨 | 石墨 | 明显 |
+
+![默认蓝色及八套预设主题下的 FluentFind 图标](docs/images/app-icons.png)
+
+新版图标减少了透明留白，加粗了放大镜，并提供 16–256 px 共 15 个尺寸。配色仅对运行中的应用生效，安装文件和快捷方式保留蓝色。Windows 固定到任务栏的快捷方式也可能显示静态图标。
 
 ### 高度和图标
 
@@ -206,6 +211,9 @@ dotnet run --project tests/Updates -- artifacts
 # 检查 4,095 种非空列组合、列宽、排序回退及可见行的文件信息读取
 pwsh -NoProfile -File scripts/verify_columns.ps1
 pwsh -NoProfile -File scripts/verify_file_details.ps1
+# 验证图标资源、原生窗口换色和句柄释放
+pwsh -NoProfile -File scripts/verify_app_icons.ps1
+pwsh -NoProfile -File scripts/verify_window_icons.ps1
 # 在独立目录测试安装、回滚、占用和启动超时
 pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
 # 隔离验证开机启动项及 Setup 安装、覆盖和卸载

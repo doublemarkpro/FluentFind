@@ -83,6 +83,7 @@ public sealed partial class SettingsPanel : UserControl
                 Change(Draft with { IconStyle = Appearance.Icons[i].Id });
         };
         Highlight.Click += (_,_) => Change(Draft with { Highlight = Highlight.IsChecked == true });
+        SyncIcon.Click += (_,_) => Change(Draft with { SyncAppIcon = SyncIcon.IsChecked == true });
         CategoryIcons.Click += (_,_) => Change(Draft with { CategoryIcons = CategoryIcons.IsChecked == true });
         Fast.IsChecked = prefs.Ntfs;
         ConfigureKeys(prefs, shortcut);
@@ -305,6 +306,7 @@ public sealed partial class SettingsPanel : UserControl
             if (preview && previous.IconSize == value.IconSize && previous.SameExceptHeights(value)) return;
             IconPicker.SelectedIndex = Array.FindIndex(Appearance.Icons, t => t.Id == value.IconStyle);
             Highlight.IsChecked = value.Highlight;
+            SyncIcon.IsChecked = value.SyncAppIcon;
             CategoryIcons.IsChecked = value.CategoryIcons;
             IconSample.Visibility = value.IconStyle == "None" ? Visibility.Collapsed : Visibility.Visible;
             if (!preview || value.IconStyle != previous.IconStyle || value.IconSize != previous.IconSize)
@@ -320,6 +322,7 @@ public sealed partial class SettingsPanel : UserControl
         finally { _refreshing = false; }
     }
 
+    uint? _iconSeed;
     internal void RefreshPalette()
     {
         bool dark = _dialog.RequestedTheme == ElementTheme.Dark;
@@ -349,6 +352,13 @@ public sealed partial class SettingsPanel : UserControl
         Paint(ThemeScheme.Generate(system) with { Id = "System", Name = "系统色" });
         Paint(ThemeScheme.Generate(_palette.Seed(Draft.CustomColor)));
         uint seed = _palette.Seed(Draft.Accent);
+        uint? iconSeed = Draft.SyncAppIcon ? seed : null;
+        if (IconSwatch.Source == null || _iconSeed != iconSeed)
+        {
+            _iconSeed = iconSeed;
+            IconSwatch.Source = IconPreview.Draw(36, iconSeed);
+            UpdateLogo.Source = IconPreview.Draw(84, iconSeed);
+        }
         SeedLabel.Text = $"#{seed:X6}";
         SeedSwatch.Background = new SolidColorBrush(Palette.Rgb(seed));
         AutomationProperties.SetName(EditColor, $"编辑主题色 {SeedLabel.Text}");
