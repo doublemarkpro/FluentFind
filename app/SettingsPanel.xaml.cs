@@ -30,7 +30,31 @@ public sealed partial class SettingsPanel : UserControl
         return !EnableFast && roots.SequenceEqual(_drives, StringComparer.OrdinalIgnoreCase) ? [] : roots;
     }
 
-    public SettingsPanel() => InitializeComponent();
+    public SettingsPanel()
+    {
+        InitializeComponent();
+        SetTabHeader(LookTab, "\uE790", "个性化");
+        SetTabHeader(IndexTab, "\uEDA2", "索引");
+        SetTabHeader(KeysTab, "\uE765", "快捷键");
+        SetTabHeader(UpdatesTab, "\uE72C", "更新");
+    }
+
+    static void SetTabHeader(Button button, string glyph, string label)
+    {
+        // A shared icon slot keeps the text aligned regardless of glyph metrics.
+        button.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new FontIcon { Glyph = glyph, FontSize = 14, Width = 16, Height = 16,
+                    VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = label, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Normal,
+                    VerticalAlignment = VerticalAlignment.Center }
+            }
+        };
+        AutomationProperties.SetName(button, label);
+    }
 
     internal void Configure(ContentDialog dialog, Preferences prefs, Appearance initial, Palette palette,
         Action<Appearance> preview, string[] drives, Func<Task<string?>> pick, bool index, SearchShortcut shortcut)
@@ -332,7 +356,9 @@ public sealed partial class SettingsPanel : UserControl
         {
             bool active = tab == target;
             body.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-            button.Foreground = active ? _palette.Accent : _palette.Ink;
+            var header = (StackPanel)button.Content;
+            var color = active ? _palette.Accent : _palette.Ink;
+            ((FontIcon)header.Children[0]).Foreground = ((TextBlock)header.Children[1]).Foreground = color;
             AutomationProperties.SetItemStatus(button, active ? "已选择" : "");
         }
         Select(LookTab, Look, Tab.Look);
