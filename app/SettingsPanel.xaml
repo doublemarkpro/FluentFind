@@ -43,7 +43,7 @@
                         <CheckBox x:Name="SyncIcon" Grid.Column="1" MinWidth="0" MinHeight="0" VerticalAlignment="Center"
                                   VerticalContentAlignment="Center" Padding="8,0,0,0"
                                   AutomationProperties.Name="应用图标跟随主题色"
-                                  ToolTipService.ToolTip="同步更改运行时的任务栏、托盘和标题栏图标。关闭后使用默认蓝色。">
+                                  ToolTipService.ToolTip="实时预览窗口和托盘图标。保存后同步本程序的桌面、开始菜单和任务栏固定快捷方式。关闭后恢复默认蓝色。">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                                 <Image x:Name="IconSwatch" Width="18" Height="18"/>
                                 <TextBlock Text="应用图标跟随主题色" VerticalAlignment="Center" FontSize="13"/>

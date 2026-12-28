@@ -4,9 +4,11 @@ namespace FluentFind;
 
 public sealed partial class MainWindow
 {
-    void SavePreferences()
+    bool SavePreferences()
     {
-        if (!_prefs.Save()) Notify("设置已应用，但无法写入配置文件。重新打开后可能会恢复原设置。");
+        if (_prefs.Save()) return true;
+        Notify("设置已应用，但无法写入配置文件。重新打开后可能会恢复原设置。");
+        return false;
     }
 
     static string[] Drives() => DriveInfo.GetDrives().Where(d => d.DriveType==DriveType.Fixed && d.IsReady)
@@ -138,7 +140,7 @@ public sealed partial class MainWindow
             }
             if (changed || rebuild) BeginScan(rebuild);
             UpdateTray();
-            SavePreferences();
+            if (SavePreferences()) SyncShortcutIcons();
         }
         catch (Exception ex) { App.Log(ex); Notify("无法应用设置　" + ex.Message); }
         finally

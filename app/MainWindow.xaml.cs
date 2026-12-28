@@ -95,7 +95,11 @@ public sealed partial class MainWindow : Window
         ApplyAppearance(Appearance.Load(_prefs));
         Root.ActualThemeChanged += (_,_) => RefreshColors();
         var queue = DispatcherQueue;
-        void SystemColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args) => queue.TryEnqueue(RefreshColors);
+        void SystemColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args) => queue.TryEnqueue(() =>
+        {
+            RefreshColors();
+            if (_prefs.SyncAppIcon && _prefs.Accent == "System") SyncShortcutIcons();
+        });
         _colors.SystemColors.ColorValuesChanged += SystemColorsChanged;
         AppWindow.Changed += (_, change) =>
         {
@@ -126,6 +130,7 @@ public sealed partial class MainWindow : Window
             _colors.SystemColors.ColorValuesChanged -= SystemColorsChanged;
             _debounce.Stop(); _scrollDelay.Stop(); _resync.Stop();
             _tray.Dispose();
+            _shortcutIcons?.Dispose();
             _windowIcons.Dispose();
             _shortcut.Dispose();
             _engine?.Dispose();
@@ -167,6 +172,7 @@ public sealed partial class MainWindow : Window
         _started = true;
         var updateMessage = _prefs.Temporary ? null : UpdateStage.OnLoaded();
         Connect();
+        SyncShortcutIcons();
         if (updateMessage != null) Notify(updateMessage);
         if (!_prefs.Temporary && _shortcut.Apply(_keys.Global) is string warning)
         {

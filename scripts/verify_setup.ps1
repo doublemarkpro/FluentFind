@@ -4,7 +4,8 @@
 [CmdletBinding()]
 param(
     [string]$SourceDir = "$PSScriptRoot\..\artifacts",
-    [switch]$UseInstalledRuntimes
+    [switch]$UseInstalledRuntimes,
+    [switch]$CheckShortcutIcons
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,9 +80,25 @@ function Assert-Installed {
     } finally { $entry.Dispose() }
     $link = "$install\TestMenu\FluentFind.lnk"
     Assert-Setup ([IO.File]::Exists($link)) 'Missing test menu shortcut'
+    if ($CheckShortcutIcons) {
+        # Load the build copy so no file in the installation is held open.
+        $dll = [Reflection.Assembly]::LoadFrom("$($source.FullName)\FluentFind\FluentFind.dll")
+        $sync = [Activator]::CreateInstance($dll.GetType('FluentFind.ShortcutIconSync', $true),
+            [object[]]@("$install\FluentFind.exe","$sandbox\Desktop","$install\TestMenu","$sandbox\Pinned","$sandbox\Icons"))
+        [void]$sync.Apply([uint32]0x7140BB)
+        Assert-Setup ($sync.Failures -eq 0) 'Failed to theme the installed shortcut'
+    }
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($link)
-    try { Assert-Setup ($shortcut.TargetPath -eq "$install\FluentFind.exe") 'Wrong shortcut target' }
+    try {
+        Assert-Setup ($shortcut.TargetPath -eq "$install\FluentFind.exe") 'Wrong shortcut target'
+        if ($CheckShortcutIcons) {
+            $path = $shortcut.IconLocation -replace ',\s*0$', ''
+            Assert-Setup ($path.StartsWith("$sandbox\Icons\") -and $path.EndsWith('7140BB.ico') -and
+                [IO.File]::Exists($path)) 'Installer shortcut did not obtain the expected icon'
+            Write-Host "PASS themed installer shortcut ($case)"
+        }
+    }
     finally {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut)
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)

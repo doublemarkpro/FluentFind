@@ -1,4 +1,4 @@
-# FluentFind 0.9.1
+# FluentFind 0.9.2
 
 Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。支持 NTFS 快速索引、拼音搜索、全局快捷键和托盘常驻。无需安装 Everything、索引服务或驱动，也不调用 Windows Search。
 
@@ -66,7 +66,7 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 ![个性化设置中的应用图标跟随主题色、配色和高度选项](docs/images/icon-sync.png)
 
 - **主题配色**统一控制窗口、搜索框、表头、列表和强调色。可选 8 套预设，或选“系统色”跟随 Windows 强调色。外观模式可跟随系统，也可固定为浅色或深色。
-- **应用图标跟随主题色**默认关闭。勾选后，预设主题、系统强调色和自定义色都能同步到运行中的窗口、系统托盘和标题栏。关闭后恢复默认蓝色。应用图标与搜索结果中的文件图标分别设置。
+- **应用图标跟随主题色**默认关闭。勾选后，窗口、托盘和标题栏会实时预览新颜色。点“保存”后，桌面、开始菜单和任务栏固定快捷方式也会跟随预设主题、系统强调色或自定义色。点“取消”不会写入快捷方式。关闭跟色并保存可恢复默认蓝色。
 - **自定义**可从色谱中选色，或输入六位十六进制色值，例如 `#5619A5`。点主题配色右侧的铅笔可从当前颜色开始调整。预览满意后点击“应用配色”，再保存设置。切换到其他主题后仍会记住上次的自定义色。
 - FluentFind 根据色值生成浅色和深色两套背景及交替行颜色。对比度不足时会调整显示用的强调色亮度，输入的色值保持不变。交替行对比度可以再选关闭、轻柔、适中或明显。
 
@@ -79,7 +79,12 @@ Windows 文件名搜索工具，使用 WinUI 3 和独立的 Rust 索引进程。
 
 ![默认蓝色及八套预设主题下的 FluentFind 图标](docs/images/app-icons.png)
 
-新版图标减少了透明留白，加粗了放大镜，并提供 16–256 px 共 15 个尺寸。配色仅对运行中的应用生效，安装文件和快捷方式保留蓝色。Windows 固定到任务栏的快捷方式也可能显示静态图标。
+### 快捷方式跟色
+
+- 已在 v0.9.1 开启跟色的用户，升级后首次运行会自动同步。运行期间新建的桌面快捷方式或新固定的任务栏入口也会自动检查。
+- 仅处理当前用户可写、直接指向这份 FluentFind 的 Windows 快捷方式（`.lnk`）。改过快捷方式名称也可以识别。其他安装副本、手动指定的第三方图标及搜索结果中的文件图标保持原样。
+- 图标保存在 `%LOCALAPPDATA%\FluentFind\ShortcutIcons`，退出后仍可显示。程序不会自动固定或取消固定项目，也不会重启资源管理器。安装文件仍使用蓝色图标。
+- 部分 Windows 任务栏固定项没有可编辑的快捷方式，或仍显示缓存图标。如果桌面已经换色而任务栏仍为旧色，可以从已换色的桌面或开始菜单快捷方式重新固定一次。
 
 ### 高度和图标
 
@@ -214,6 +219,11 @@ pwsh -NoProfile -File scripts/verify_file_details.ps1
 # 验证图标资源、原生窗口换色和句柄释放
 pwsh -NoProfile -File scripts/verify_app_icons.ps1
 pwsh -NoProfile -File scripts/verify_window_icons.ps1
+# 在隔离目录验证快捷方式、Windows 外壳读回的颜色及后台监听
+pwsh -NoProfile -STA -File scripts/verify_shortcut_icons.ps1
+pwsh -NoProfile -STA -File scripts/verify_shortcut_link.ps1
+pwsh -NoProfile -STA -File scripts/verify_shortcut_sync.ps1
+pwsh -NoProfile -STA -File scripts/verify_shortcut_monitor.ps1
 # 在独立目录测试安装、回滚、占用和启动超时
 pwsh -NoProfile -File scripts/verify_install.ps1 -Slow
 # 隔离验证开机启动项及 Setup 安装、覆盖和卸载
@@ -221,7 +231,7 @@ pwsh -NoProfile -File scripts/verify_startup.ps1
 pwsh -NoProfile -File scripts/build_setup.ps1 -OutputDir artifacts -TestBuild
 pwsh -NoProfile -File scripts/verify_setup.ps1 -SourceDir artifacts
 # 本机运行库齐全时，验证真实检测、安装和卸载流程
-pwsh -NoProfile -File scripts/verify_setup.ps1 -SourceDir artifacts -UseInstalledRuntimes
+pwsh -NoProfile -STA -File scripts/verify_setup.ps1 -SourceDir artifacts -UseInstalledRuntimes -CheckShortcutIcons
 # 从微软下载并校验三项运行库（约 169 MiB），不执行安装程序
 pwsh -NoProfile -File scripts/verify_runtime_download.ps1 -Live
 # 发布后核对线上文件并实测 Range 下载，不安装到用户目录

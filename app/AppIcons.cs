@@ -19,6 +19,32 @@ public sealed partial class MainWindow
 {
     readonly WindowIcons _windowIcons;
     (uint Dpi, uint? Seed)? _iconState;
+    ShortcutIconMonitor? _shortcutIcons;
+
+    // External shortcuts must reflect saved preferences, never a dialog preview.
+    void SyncShortcutIcons()
+    {
+        if (_closed || _prefs.Temporary || Environment.ProcessPath is not string exe) return;
+        if (_shortcutIcons == null)
+        {
+            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(local)) return;
+            var cache = Path.Combine(local, "FluentFind", "ShortcutIcons");
+            if (!_prefs.SyncAppIcon && !Directory.Exists(cache)) return;
+            var paths = new ShortcutIconSync(exe,
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                Path.Join(roaming, @"Microsoft\Internet Explorer\Quick Launch\User Pinned"), cache);
+            var queue = DispatcherQueue;
+            _shortcutIcons = new ShortcutIconMonitor(paths, () => queue.TryEnqueue(() =>
+            {
+                if (!_closed && !_inTray) Notify("部分快捷方式图标未能同步。请检查文件权限，重新保存设置后再试。");
+            }));
+        }
+        var saved = Appearance.Load(_prefs);
+        _shortcutIcons.Request(saved.SyncAppIcon ? _colors.Seed(saved.Accent) : null);
+    }
 
     void RefreshAppIcon()
     {
